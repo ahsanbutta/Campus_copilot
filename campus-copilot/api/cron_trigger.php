@@ -63,8 +63,55 @@ try {
         $sql = file_get_contents($sqlFile);
         $sql = preg_replace('/^\s*CREATE\s+DATABASE\b[^;]*;\s*/im', '', $sql);
         $sql = preg_replace('/^\s*USE\s+[^;]*;\s*/im', '', $sql);
-        $pdo->exec($sql);
-        echo json_encode(['ok' => true, 'init' => 'imported_database_sql']);
+
+        // Execute statement-by-statement for full TiDB Cloud / managed MySQL compatibility
+        $statements = [];
+        $buf = '';
+        $inSingle = false;
+        $inDouble = false;
+        $lines = preg_split('/\r\n|\r|\n/', $sql);
+        foreach ($lines as $line) {
+            $trimmed = ltrim($line);
+            if (!$inSingle && !$inDouble && ($trimmed === '' || strpos($trimmed, '--') === 0 || strpos($trimmed, '#') === 0)) {
+                continue;
+            }
+            $len = strlen($line);
+            for ($i = 0; $i < $len; $i++) {
+                $ch = $line[$i];
+                $prev = $i > 0 ? $line[$i - 1] : '';
+                if ($ch === "'" && !$inDouble && $prev !== '\\') {
+                    $inSingle = !$inSingle;
+                } elseif ($ch === '"' && !$inSingle && $prev !== '\\') {
+                    $inDouble = !$inDouble;
+                }
+                if ($ch === ';' && !$inSingle && !$inDouble) {
+                    $stmt = trim($buf);
+                    if ($stmt !== '') {
+                        $statements[] = $stmt;
+                    }
+                    $buf = '';
+                } else {
+                    $buf .= $ch;
+                }
+            }
+            $buf .= "\n";
+        }
+        if (trim($buf) !== '') {
+            $statements[] = trim($buf);
+        }
+
+        $executed = 0;
+        foreach ($statements as $stmt) {
+            $pdo->exec($stmt);
+            $executed++;
+        }
+        $tables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
+        echo json_encode([
+            'ok' => true,
+            'init' => 'imported_database_sql',
+            'statements_executed' => $executed,
+            'tables_count' => count($tables),
+        ]);
         exit;
     }
 
