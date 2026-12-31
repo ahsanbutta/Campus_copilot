@@ -121,15 +121,28 @@ function db()
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ];
         if (DB_SSL && defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')) {
-            $caPath = env_val('DB_SSL_CA', '/etc/ssl/certs/ca-certificates.crt');
-            if ($caPath !== '' && is_file($caPath) && defined('PDO::MYSQL_ATTR_SSL_CA')) {
-                $options[PDO::MYSQL_ATTR_SSL_CA] = $caPath;
+            $caCandidates = [
+                env_val('DB_SSL_CA', ''),
+                '/etc/ssl/certs/ca-certificates.crt',
+                '/etc/pki/tls/certs/ca-bundle.crt',
+                '/etc/ssl/certs/ca-bundle.crt',
+                '/etc/ssl/cert.pem',
+            ];
+            foreach ($caCandidates as $caPath) {
+                if ($caPath !== '' && is_file($caPath) && defined('PDO::MYSQL_ATTR_SSL_CA')) {
+                    $options[PDO::MYSQL_ATTR_SSL_CA] = $caPath;
+                    break;
+                }
             }
             $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
         }
         $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
         // Keep MySQL NOW()/CURDATE() synchronized with PHP Asia/Karachi (+05:00)
-        $pdo->exec("SET time_zone = '+05:00'");
+        try {
+            $pdo->exec("SET time_zone = '+05:00'");
+        } catch (Throwable $tzErr) {
+            // Ignore if managed DB restricts session time_zone
+        }
     }
     return $pdo;
 }

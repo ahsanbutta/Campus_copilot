@@ -25,6 +25,19 @@ if ($secret === '' || $provided === '' || !hash_equals($secret, $provided)) {
 try {
     $pdo = db();
 
+    if (isset($_GET['diag']) && $_GET['diag'] === '1') {
+        $tables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
+        echo json_encode([
+            'ok' => true,
+            'db_host' => DB_HOST,
+            'db_port' => DB_PORT,
+            'db_name' => DB_NAME,
+            'db_ssl' => DB_SSL,
+            'tables_count' => count($tables),
+        ]);
+        exit;
+    }
+
     // Optional one-time database schema bootstrap (?init=1)
     if (isset($_GET['init']) && $_GET['init'] === '1') {
         $exists = $pdo->query("SHOW TABLES LIKE 'users'")->fetchColumn();

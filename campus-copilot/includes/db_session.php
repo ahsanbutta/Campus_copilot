@@ -96,7 +96,13 @@ function register_db_session_handler_if_needed()
     if ($registered) return;
     $useDb = getenv('VERCEL') !== false || getenv('DB_SESSIONS') === '1';
     if ($useDb && session_status() !== PHP_SESSION_ACTIVE) {
-        session_set_save_handler(new DbSessionHandler(), true);
-        $registered = true;
+        try {
+            // Verify DB connection before switching session storage so pages never crash on open()
+            db();
+            session_set_save_handler(new DbSessionHandler(), true);
+            $registered = true;
+        } catch (Throwable $e) {
+            error_log('[CampusCopilot] DB session handler fallback to files: ' . $e->getMessage());
+        }
     }
 }
