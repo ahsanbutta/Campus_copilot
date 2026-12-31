@@ -212,6 +212,12 @@ $themeInitSrc = file_exists(__DIR__ . '/../assets/theme-init.min.js') ? 'assets/
             </a>
 
             <div class="nav-group-label">Tools &amp; Automation</div>
+            <a href="<?php echo h($basePath); ?>import.php"<?php echo nav_attr('import', $activeKey); ?>>
+                <?php echo svg_icon('file'); ?><span>Smart Import</span>
+            </a>
+            <a href="<?php echo h($basePath); ?>email_import.php"<?php echo nav_attr('email_import', $activeKey); ?>>
+                <?php echo svg_icon('bell'); ?><span>Email Alerts</span>
+            </a>
             <a href="<?php echo h($basePath); ?>automation.php"<?php echo nav_attr('automation', $activeKey); ?>>
                 <?php echo svg_icon('zap'); ?><span>Automation</span>
             </a>

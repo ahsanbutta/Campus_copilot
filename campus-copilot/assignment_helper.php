@@ -250,13 +250,39 @@ require_once __DIR__ . '/includes/header.php';
     </section>
 
     <?php if ($activeReview['final_text'] !== null): ?>
+    <section class="card confirm-card">
+        <h2>Your Approved File Is Ready — Upload on CMS Yourself</h2>
+        <p class="muted">Download your formatted PDF or DOCX with a Minhaj University Lahore cover page, then upload it manually on <strong>cms.mul.edu.pk</strong>. Campus Copilot never asks for your CMS password and never auto-submits.</p>
+        <form method="post" action="download_assignment.php" class="form">
+            <?php echo csrf_field(); ?>
+            <input type="hidden" name="approved_body" value="<?php echo h($activeReview['final_text']); ?>">
+            <div class="form-grid-3">
+                <label>Course / Subject
+                    <input type="text" name="subject" value="<?php echo h($activeReview['course_code'] ?? 'COMP340'); ?>" required>
+                </label>
+                <label>Topic / Title
+                    <input type="text" name="topic" value="<?php echo h(pathinfo($activeReview['original_filename'], PATHINFO_FILENAME)); ?>" required>
+                </label>
+                <label>Instructor
+                    <input type="text" name="teacher" placeholder="e.g., Mehroz Khalid" value="">
+                </label>
+            </div>
+            <div class="btn-row">
+                <button type="submit" name="format" value="pdf" class="btn">Download Final PDF (Cover Page)</button>
+                <button type="submit" name="format" value="docx" class="btn secondary">Download Final DOCX (Cover Page)</button>
+                <a href="https://cms.mul.edu.pk" target="_blank" rel="noopener" class="btn ghost">Open cms.mul.edu.pk &rarr;</a>
+                <a href="cms.php?review_id=<?php echo (int) $activeReview['id']; ?>#prepare-submission" class="btn ghost">Log Submission</a>
+            </div>
+        </form>
+    </section>
+
     <section class="card">
         <div class="page-head">
             <div>
                 <h2>Full Document Comparison (Original vs. Saved Final)</h2>
                 <p class="subtitle">Only the suggestions you checked were applied.</p>
             </div>
-            <a href="assignment_helper.php?download=<?php echo (int) $activeReview['id']; ?>" class="btn small">Download Revised File</a>
+            <a href="assignment_helper.php?download=<?php echo (int) $activeReview['id']; ?>" class="btn small">Download Plain Text</a>
         </div>
         <div class="diff-grid">
             <div class="diff-pane diff-before">

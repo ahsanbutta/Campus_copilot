@@ -149,6 +149,7 @@ require_once __DIR__ . '/includes/header.php';
             <p class="subtitle">Signed in as <?php echo h($adminUser['name']); ?> (<?php echo h($adminUser['email']); ?>)</p>
         </div>
         <div class="page-actions">
+            <a href="admin/sections.php" class="btn small">Manage Sections</a>
             <a href="admin/automation.php" class="btn secondary small">Automation Monitor</a>
             <a href="dashboard.php" class="btn secondary small">Student View</a>
             <form method="post" action="logout.php" class="form-inline">

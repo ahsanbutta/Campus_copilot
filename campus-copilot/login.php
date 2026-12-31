@@ -23,14 +23,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login'])) {
     } else {
         try {
             $pdo = db();
-            $user = login_user($pdo, $email, $password);
-            if ($user) {
-                header('Location: ' . (($user['role'] ?? 'student') === 'admin' ? 'admin.php' : 'dashboard.php'));
-                exit;
+            $limit = check_login_rate_limit($pdo, $email, 'student', 5, 15);
+            if ($limit['blocked']) {
+                $msgError = 'Too many failed login attempts. Please wait ' . $limit['wait_minutes'] . ' minutes before trying again.';
+            } else {
+                $user = login_user($pdo, $email, $password);
+                if ($user) {
+                    record_auth_attempt($pdo, $email, true, 'student');
+                    header('Location: ' . (($user['role'] ?? 'student') === 'admin' ? 'admin.php' : 'dashboard.php'));
+                    exit;
+                }
+                record_auth_attempt($pdo, $email, false, 'student');
+                $msgError = 'Invalid email or password. Please check your credentials or register for an account.';
             }
-            $msgError = 'Invalid email or password. Please check your credentials or register for an account.';
         } catch (PDOException $e) {
-            $msgError = 'Database error: ' . $e->getMessage();
+            $msgError = 'Database error. Please try again shortly.';
         }
     }
 }
@@ -59,7 +66,7 @@ require_once __DIR__ . '/includes/header.php';
                 </label>
                 <button type="submit" name="login" class="btn btn-full">Sign In</button>
             </form>
-            <p class="auth-foot">New to Campus Copilot? <a href="register.php">Create a student account &rarr;</a></p>
+            <p class="auth-foot"><a href="forgot_password.php">Forgot your password?</a> · New here? <a href="register.php">Create a student account &rarr;</a></p>
         </div>
     </div>
 </div>

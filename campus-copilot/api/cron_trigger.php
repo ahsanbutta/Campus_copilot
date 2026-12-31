@@ -124,10 +124,13 @@ try {
     }
 
     $results = runDueAutomationJobs($pdo);
+    require_once __DIR__ . '/../includes/queue_processor.php';
+    $queueStats = process_notification_queue($pdo, 30);
     echo json_encode([
         'ok' => true,
         'timestamp' => date('Y-m-d H:i:s'),
         'jobs_ran' => count($results),
+        'queue_processed' => $queueStats,
         'results' => $results,
     ]);
 } catch (Throwable $e) {

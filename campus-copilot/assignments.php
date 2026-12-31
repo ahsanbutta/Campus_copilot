@@ -18,6 +18,7 @@ $pageTitle = 'Assignments';
 $active = 'assignments';
 require_once __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/includes/notifications.php';
+require_once __DIR__ . '/includes/sections.php';
 
 $msg = '';
 $msgError = '';
@@ -117,6 +118,26 @@ try {
         $msg = 'Assignment marked as submitted after your manual CMS upload confirmation.';
     }
 
+    // Section Assignment per-student status toggle (private per student)
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['toggle_sec_assignment'])) {
+        require_csrf();
+        $said = (int) ($_POST['section_assignment_id'] ?? 0);
+        $newStatus = in_array($_POST['student_status'] ?? '', ['pending', 'uploaded'], true) ? $_POST['student_status'] : 'uploaded';
+        if ($said > 0) {
+            $pdo->prepare(
+                "INSERT INTO student_assignment_status (user_id, section_assignment_id, status, uploaded_at)
+                 VALUES (?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE status = VALUES(status), uploaded_at = VALUES(uploaded_at)"
+            )->execute([$uid, $said, $newStatus, $newStatus === 'uploaded' ? date('Y-m-d H:i:s') : null]);
+            $msg = $newStatus === 'uploaded'
+                ? 'Section assignment marked as uploaded on cms.mul.edu.pk for your account.'
+                : 'Section assignment status reset to pending.';
+        }
+    }
+
+    $sectionAssignments = get_section_assignments_for_user($pdo, $uid);
+    $userSection = get_user_section($pdo, $uid);
+
     $assignments = $pdo->query(
         "SELECT a.*, c.code, c.teacher FROM assignments a
          LEFT JOIN courses c ON a.course_id = c.id
@@ -152,6 +173,58 @@ try {
     </div>
 
     <?php if ($msg): ?><div class="alert ok"><?php echo h($msg); ?></div><?php endif; ?>
+
+    <?php if (!empty($userSection)): ?>
+    <section class="card">
+        <div class="meta-row">
+            <h2>Section Assignments — <?php echo h($userSection['program'] . ' Sem ' . $userSection['semester'] . ' Sec ' . $userSection['section_name']); ?></h2>
+            <span class="badge badge-section">Auto-Synced for Your Section</span>
+        </div>
+        <?php if (empty($sectionAssignments)): ?>
+            <p class="muted">No shared section assignments have been posted yet. When your administrator or CR publishes one, it appears here automatically.</p>
+        <?php else: ?>
+            <div class="table-wrap">
+                <table class="tbl">
+                    <thead><tr><th>Course</th><th>Title</th><th>Due Date</th><th>Your Status</th><th>Action</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($sectionAssignments as $sa):
+                        $daysLeft = (int) floor((strtotime($sa['due_date']) - strtotime($today)) / 86400);
+                        $isDone = ($sa['student_status'] === 'uploaded');
+                    ?>
+                        <tr>
+                            <td><strong><?php echo h($sa['course_code']); ?></strong></td>
+                            <td>
+                                <?php echo h($sa['title']); ?>
+                                <?php if (!empty($sa['is_sample'])): ?><span class="badge warn">SAMPLE</span><?php endif; ?>
+                                <?php if (!empty($sa['description'])): ?><div class="muted"><?php echo h($sa['description']); ?></div><?php endif; ?>
+                            </td>
+                            <td>
+                                <?php echo h($sa['due_date']); ?>
+                                <?php if (!$isDone): ?>
+                                    <span class="badge <?php echo $daysLeft < 0 ? 'bad' : ($daysLeft <= 2 ? 'warn' : 'neutral'); ?>">
+                                        <?php echo $daysLeft < 0 ? 'Overdue' : ($daysLeft === 0 ? 'Due Today' : $daysLeft . 'd left'); ?>
+                                    </span>
+                                <?php endif; ?>
+                            </td>
+                            <td><span class="badge <?php echo $isDone ? 'ok' : 'warn'; ?>"><?php echo $isDone ? 'Uploaded on CMS' : 'Pending'; ?></span></td>
+                            <td>
+                                <form method="post" class="form-inline">
+                                    <?php echo csrf_field(); ?>
+                                    <input type="hidden" name="section_assignment_id" value="<?php echo (int) $sa['id']; ?>">
+                                    <input type="hidden" name="student_status" value="<?php echo $isDone ? 'pending' : 'uploaded'; ?>">
+                                    <button type="submit" name="toggle_sec_assignment" class="btn small <?php echo $isDone ? 'ghost' : ''; ?>">
+                                        <?php echo $isDone ? 'Reset' : 'Confirm Uploaded on CMS'; ?>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
+    <?php endif; ?>
     <?php if ($msgError): ?><div class="alert error"><?php echo h($msgError); ?></div><?php endif; ?>
     <?php if ($dbError): ?><div class="alert error">Database error: <?php echo h($dbError); ?></div><?php endif; ?>
 

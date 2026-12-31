@@ -14,6 +14,7 @@ $pageTitle = 'Timetable';
 $active = 'timetable';
 require_once __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/includes/notifications.php';
+require_once __DIR__ . '/includes/sections.php';
 
 $msg = '';
 $msgError = '';
@@ -93,14 +94,8 @@ try {
     generateLectureReminders($pdo, $uid);
 
     $courses = $pdo->query("SELECT id, code, title FROM courses ORDER BY code ASC")->fetchAll();
-    $stmt = $pdo->prepare(
-        "SELECT t.*, c.code, c.title, c.teacher FROM timetable t
-         LEFT JOIN courses c ON t.course_id = c.id
-         WHERE t.user_id = ?
-         ORDER BY t.day_of_week ASC, t.start_time ASC"
-    );
-    $stmt->execute([$uid]);
-    $rows = $stmt->fetchAll();
+    $userSection = get_user_section($pdo, $uid);
+    $rows = get_merged_timetable($pdo, $uid);
 
     foreach ($rows as $r) {
         if ((int) $r['day_of_week'] === $todayNum) {
@@ -129,8 +124,9 @@ foreach ($rows as $r) {
             <p class="subtitle">Monday to Saturday view. Only your own lectures appear here — never shared with other students.</p>
         </div>
         <div class="page-actions">
-            <a href="export_calendar.php?scope=lectures" class="btn secondary small">Export to Google Calendar (.ics)</a>
-            <a href="#add-lecture-form" class="btn small">Add Lecture</a>
+            <a href="import.php" class="btn secondary small">Smart Import</a>
+            <a href="export_calendar.php?scope=lectures" class="btn secondary small">Export .ics</a>
+            <a href="#add-lecture-form" class="btn small">Add Personal Lecture</a>
         </div>
     </div>
 
@@ -214,15 +210,25 @@ foreach ($rows as $r) {
                             <tr>
                                 <td><?php echo $idx === 0 ? '<strong>' . h($dayNames[$d]) . '</strong>' : ''; ?></td>
                                 <td><?php echo h(substr($lec['start_time'], 0, 5)); ?> – <?php echo h(substr($lec['end_time'], 0, 5)); ?></td>
-                                <td><strong><?php echo h($lec['code']); ?></strong> — <?php echo h($lec['title']); ?></td>
+                                <td><strong><?php echo h($lec['code']); ?></strong> — <?php echo h($lec['title']); ?>
+                                    <?php if (($lec['source'] ?? 'personal') === 'section'): ?>
+                                        <span class="badge badge-section">Section</span>
+                                    <?php else: ?>
+                                        <span class="badge badge-personal">Personal</span>
+                                    <?php endif; ?>
+                                </td>
                                 <td><?php echo h($lec['room']); ?></td>
                                 <td>
-                                    <a href="timetable.php?edit=<?php echo (int) $lec['id']; ?>#add-lecture-form">Edit</a> ·
-                                    <form method="post" class="form-inline" onsubmit="return confirm('Remove this lecture?');">
-                                        <?php echo csrf_field(); ?>
-                                        <input type="hidden" name="lecture_id" value="<?php echo (int) $lec['id']; ?>">
-                                        <button type="submit" name="delete_lecture" class="link-btn">Delete</button>
-                                    </form>
+                                    <?php if (($lec['source'] ?? 'personal') === 'section'): ?>
+                                        <span class="hint">Shared by Section</span>
+                                    <?php else: ?>
+                                        <a href="timetable.php?edit=<?php echo (int) $lec['id']; ?>#add-lecture-form">Edit</a> ·
+                                        <form method="post" class="form-inline" onsubmit="return confirm('Remove this lecture?');">
+                                            <?php echo csrf_field(); ?>
+                                            <input type="hidden" name="lecture_id" value="<?php echo (int) $lec['id']; ?>">
+                                            <button type="submit" name="delete_lecture" class="link-btn">Delete</button>
+                                        </form>
+                                    <?php endif; ?>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
