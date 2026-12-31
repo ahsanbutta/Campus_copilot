@@ -48,9 +48,12 @@ if (!function_exists('env_val')) {
     {
         $val = getenv($key);
         if ($val === false || $val === '') {
+            $val = $_ENV[$key] ?? $_SERVER[$key] ?? '';
+        }
+        if ($val === false || $val === '' || $val === null) {
             return $default;
         }
-        return $val;
+        return (string) $val;
     }
 }
 
