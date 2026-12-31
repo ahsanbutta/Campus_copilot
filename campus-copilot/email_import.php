@@ -108,10 +108,10 @@ require_once __DIR__ . '/includes/header.php';
         <form method="post" class="form">
             <?php echo csrf_field(); ?>
             <label>Sender Email (optional)
-                <input type="email" name="from_email" placeholder="e.g., coordinator@mul.edu.pk">
+                <input type="email" name="from_email" placeholder="student@example.com">
             </label>
             <label>Email Subject
-                <input type="text" name="subject" placeholder="e.g., COMP340 Assignment 2 Deadline Extended" required>
+                <input type="text" name="subject" placeholder="e.g., CS101 Assignment 2 Deadline Extended" required>
             </label>
             <label>Email Body
                 <textarea name="raw_body" rows="6" placeholder="Paste the university email text here..." required></textarea>

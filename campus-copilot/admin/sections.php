@@ -164,11 +164,11 @@ require_once __DIR__ . '/../includes/header.php';
                 <label>End Time <input type="time" name="end_time" value="10:30" required></label>
             </div>
             <div class="form-grid">
-                <label>Course Code <input type="text" name="course_code" placeholder="COMP340" required></label>
-                <label>Room / Lab <input type="text" name="room" placeholder="CS Lab 2"></label>
+                <label>Course Code <input type="text" name="course_code" placeholder="e.g., CS101" required></label>
+                <label>Room / Lab <input type="text" name="room" placeholder="e.g., Room 204"></label>
             </div>
-            <label>Course Name <input type="text" name="course_name" placeholder="Web Technologies" required></label>
-            <label>Instructor <input type="text" name="teacher_name" placeholder="Mehroz Khalid"></label>
+            <label>Course Name <input type="text" name="course_name" placeholder="Course title" required></label>
+            <label>Instructor <input type="text" name="teacher_name" placeholder="Instructor name"></label>
             <label><input type="checkbox" name="is_sample" value="1"> Label as SAMPLE (for unverified demo data)</label>
             <button type="submit" name="add_sec_lecture" class="btn">Add Lecture &amp; Notify Section</button>
         </form>

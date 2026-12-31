@@ -36,7 +36,7 @@ try {
 
     $aStmt = $pdo->prepare(
         "SELECT id, type, title, body, link FROM notifications
-         WHERE is_read = 0 AND (user_id = ? OR user_id IS NULL)
+         WHERE is_read = 0 AND user_id = ?
            AND type IN ('lecture','assignment','announcement','attendance','fee')
            AND id > ?
          ORDER BY id DESC LIMIT 5"
@@ -44,7 +44,7 @@ try {
     $aStmt->execute([$uid, $sinceId]);
     $alerts = $aStmt->fetchAll();
 
-    $maxIdStmt = $pdo->prepare("SELECT COALESCE(MAX(id), 0) FROM notifications WHERE (user_id = ? OR user_id IS NULL)");
+    $maxIdStmt = $pdo->prepare("SELECT COALESCE(MAX(id), 0) FROM notifications WHERE user_id = ?");
     $maxIdStmt->execute([$uid]);
     $latestId = (int) $maxIdStmt->fetchColumn();
 

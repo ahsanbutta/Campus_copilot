@@ -274,7 +274,7 @@ require_once __DIR__ . '/includes/header.php';
                         <?php endforeach; ?>
                     </select>
                 </label>
-                <label>Resource Title <input type="text" name="title" placeholder="e.g., COMP340 Week 9 Slides" required></label>
+                <label>Resource Title <input type="text" name="title" placeholder="e.g., CS101 Week 9 Slides" required></label>
                 <label>Type
                     <select name="kind">
                         <option value="notes">Notes / Slides</option>

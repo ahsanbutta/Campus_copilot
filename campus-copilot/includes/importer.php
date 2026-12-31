@@ -154,7 +154,7 @@ function extract_timetable_with_ai($rawText, $imageBase64 = '', $imageMime = 'im
         return ['ok' => false, 'error' => 'AI_API_KEY is not configured. Use CSV/ICS import or ask your administrator to configure AI_API_KEY for image/PDF AI extraction.', 'items' => []];
     }
     $content = [
-        ['type' => 'text', 'text' => 'Extract university timetable lectures into strict JSON array: [{"day":"Monday","start":"09:00","end":"10:30","code":"COMP340","name":"Web Technologies","teacher":"Name or TBA","room":"Room or TBA"}]. Return ONLY valid JSON array, no markdown.' . ($rawText !== '' ? "\n\nText:\n" . substr($rawText, 0, 6000) : '')],
+        ['type' => 'text', 'text' => 'Extract university timetable lectures into strict JSON array: [{"day":"Monday","start":"09:00","end":"10:30","code":"CS101","name":"Course Title","teacher":"Instructor or TBA","room":"Room or TBA"}]. Return ONLY valid JSON array, no markdown.' . ($rawText !== '' ? "\n\nText:\n" . substr($rawText, 0, 6000) : '')],
     ];
     if ($imageBase64 !== '') {
         $content[] = ['type' => 'image_url', 'image_url' => ['url' => "data:{$imageMime};base64,{$imageBase64}"]];

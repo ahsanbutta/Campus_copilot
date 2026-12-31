@@ -89,7 +89,7 @@ try {
                         <?php endforeach; ?>
                     </select>
                 </label>
-                <label>Exam Title <input type="text" name="exam_title" placeholder="e.g., COMP340 Final Exam" required></label>
+                <label>Exam Title <input type="text" name="exam_title" placeholder="e.g., CS101 Final Exam" required></label>
                 <label>Exam Date <input type="date" name="exam_date" required></label>
                 <label>Topics (comma-separated) <textarea name="topics" rows="3" placeholder="Amdahl Law, Flynn Taxonomy, Load Balancing"></textarea></label>
                 <button type="submit" name="add_exam" class="btn">Add Exam</button>

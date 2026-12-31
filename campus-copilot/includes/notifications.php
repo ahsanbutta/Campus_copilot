@@ -95,16 +95,17 @@ function generateAttendanceAlert($pdo, $courseCode, $pct, $attended, $total, $us
 /**
  * Assignment pending alerts (overdue or due within 3 days).
  */
-function generateAssignmentAlerts($pdo)
+function generateAssignmentAlerts($pdo, $userId = null)
 {
+    if (!$userId) return;
     $today = date('Y-m-d');
     $soon = date('Y-m-d', strtotime('+3 days'));
     $stmt = $pdo->prepare(
         "SELECT a.*, c.code FROM assignments a
          LEFT JOIN courses c ON a.course_id = c.id
-         WHERE a.status = 'pending' AND a.due_date IS NOT NULL AND a.due_date <= ?"
+         WHERE a.user_id = ? AND a.status = 'pending' AND a.due_date IS NOT NULL AND a.due_date <= ?"
     );
-    $stmt->execute([$soon]);
+    $stmt->execute([(int) $userId, $soon]);
     foreach ($stmt->fetchAll() as $a) {
         $days = (int) round((strtotime($a['due_date']) - strtotime($today)) / 86400);
         if ($days < 0) {
@@ -118,17 +119,20 @@ function generateAssignmentAlerts($pdo)
             $title = 'Assignment Due Soon — ' . $a['title'];
             $body = $a['title'] . ' is due in ' . $days . ' day(s) (' . date('d-m-Y', strtotime($a['due_date'])) . ').';
         }
-        notifyCreateOnceToday($pdo, 'assignment', $title, $body, 'assignments.php', (int) $a['is_sample'], null);
+        notifyCreateOnceToday($pdo, 'assignment', $title, $body, 'assignments.php', (int) $a['is_sample'], (int) $userId);
     }
 }
 
 /**
- * Fee challan reminder (never invents an amount).
+ * Fee challan reminder (scoped strictly to the logged-in user; never invents an amount).
  */
-function generateFeeAlerts($pdo)
+function generateFeeAlerts($pdo, $userId = null)
 {
+    if (!$userId) return;
     $today = date('Y-m-d');
-    $fee = $pdo->query("SELECT * FROM fees WHERE status = 'unpaid' ORDER BY due_date ASC LIMIT 1")->fetch();
+    $st = $pdo->prepare("SELECT * FROM fees WHERE user_id = ? AND status = 'unpaid' ORDER BY due_date ASC LIMIT 1");
+    $st->execute([(int) $userId]);
+    $fee = $st->fetch();
     if (!$fee) return;
     $days = (int) round((strtotime($fee['due_date']) - strtotime($today)) / 86400);
     if ($days <= 15) {
@@ -136,7 +140,7 @@ function generateFeeAlerts($pdo)
         $body = $fee['title'] . ' is due on ' . date('d-m-Y', strtotime($fee['due_date']))
             . ($days >= 0 ? ' (' . $days . ' day(s) left).' : ' (' . abs($days) . ' day(s) overdue).')
             . ' Check your exact amount on cms.mul.edu.pk. Pay via ' . $fee['pay_via'] . '.';
-        notifyCreateOnceToday($pdo, 'fee', $title, $body, 'resources.php', 0, null);
+        notifyCreateOnceToday($pdo, 'fee', $title, $body, 'resources.php', 0, (int) $userId);
     }
 }
 
@@ -144,8 +148,8 @@ function unreadNotificationCount($pdo, $userId)
 {
     if (!$userId) return 0;
     $stmt = $pdo->prepare(
-        "SELECT COUNT(*) FROM notifications WHERE is_read = 0 AND (user_id = ? OR user_id IS NULL)"
+        "SELECT COUNT(*) FROM notifications WHERE is_read = 0 AND user_id = ?"
     );
-    $stmt->execute([$userId]);
+    $stmt->execute([(int) $userId]);
     return (int) $stmt->fetchColumn();
 }

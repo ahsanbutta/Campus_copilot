@@ -21,17 +21,17 @@ $rows = [];
 try {
     $pdo = db();
     generateLectureReminders($pdo, $uid);
-    generateAssignmentAlerts($pdo);
-    generateFeeAlerts($pdo);
+    generateAssignmentAlerts($pdo, $uid);
+    generateFeeAlerts($pdo, $uid);
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         require_csrf();
         if (isset($_POST['mark_all_read'])) {
-            $st = $pdo->prepare("UPDATE notifications SET is_read = 1 WHERE is_read = 0 AND (user_id = ? OR user_id IS NULL)");
+            $st = $pdo->prepare("UPDATE notifications SET is_read = 1 WHERE is_read = 0 AND user_id = ?");
             $st->execute([$uid]);
             $msg = 'All notifications marked as read.';
         } elseif (isset($_POST['mark_read'])) {
-            $st = $pdo->prepare("UPDATE notifications SET is_read = 1 WHERE id = ? AND (user_id = ? OR user_id IS NULL)");
+            $st = $pdo->prepare("UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?");
             $st->execute([(int) $_POST['notif_id'], $uid]);
             $msg = 'Notification marked as read.';
         }
@@ -40,13 +40,13 @@ try {
     $validTypes = ['lecture', 'attendance', 'assignment', 'fee', 'complaint', 'announcement'];
     if (in_array($filter, $validTypes, true)) {
         $st = $pdo->prepare(
-            "SELECT * FROM notifications WHERE type = ? AND (user_id = ? OR user_id IS NULL) ORDER BY is_read ASC, created_at DESC LIMIT 60"
+            "SELECT * FROM notifications WHERE type = ? AND user_id = ? ORDER BY is_read ASC, created_at DESC LIMIT 60"
         );
         $st->execute([$filter, $uid]);
     } else {
         $filter = 'all';
         $st = $pdo->prepare(
-            "SELECT * FROM notifications WHERE (user_id = ? OR user_id IS NULL) ORDER BY is_read ASC, created_at DESC LIMIT 60"
+            "SELECT * FROM notifications WHERE user_id = ? ORDER BY is_read ASC, created_at DESC LIMIT 60"
         );
         $st->execute([$uid]);
     }

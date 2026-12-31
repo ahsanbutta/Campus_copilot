@@ -262,32 +262,37 @@ function run_portal_migrations(PDO $pdo)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $applied[] = 'account_security_tables';
 
-    // Seed default BSCS 2024-2028 Section A (verified program/courses; timetable stays empty until admin/CR adds real schedule)
+    // 9B. Part 2 & Part 3: Strict per-user isolation on all private tables + persistent file_blobs
+    foreach (['assignments', 'upload_queue', 'fees', 'grades', 'complaints', 'courses', 'exams', 'lost_found', 'event_registrations'] as $privTbl) {
+        try {
+            migration_add_column_if_missing($pdo, $privTbl, 'user_id', 'INT NULL');
+        } catch (Throwable $e) {
+            // Table may not exist yet on fresh DB
+        }
+    }
+    $pdo->exec("CREATE TABLE IF NOT EXISTS file_blobs (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        review_id INT NULL,
+        filename VARCHAR(255) NOT NULL,
+        mime_type VARCHAR(120) NOT NULL DEFAULT 'application/octet-stream',
+        content MEDIUMBLOB NOT NULL,
+        size_bytes INT UNSIGNED NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_blobs_user (user_id, review_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $applied[] = 'per_user_isolation_and_file_blobs';
+
+    // Seed clean empty section shells (NO personal courses, teachers, or timetables)
     $secCheck = $pdo->query("SELECT COUNT(*) FROM sections")->fetchColumn();
     if ((int) $secCheck === 0) {
         $pdo->prepare(
             "INSERT IGNORE INTO sections (program, semester, section_name, batch, is_sample)
              VALUES ('BSCS', 4, 'A', '2024-2028', 0),
-                    ('BSCS', 4, 'B', '2024-2028', 1),
-                    ('BSSE', 4, 'A', '2024-2028', 1),
-                    ('BSIT', 4, 'A', '2024-2028', 1)"
+                    ('BSCS', 4, 'B', '2024-2028', 0),
+                    ('BSSE', 4, 'A', '2024-2028', 0),
+                    ('BSIT', 4, 'A', '2024-2028', 0)"
         )->execute();
-
-        $secId = (int) $pdo->query("SELECT id FROM sections WHERE program='BSCS' AND semester=4 AND section_name='A' LIMIT 1")->fetchColumn();
-        if ($secId > 0) {
-            $verifiedCourses = [
-                ['COMP340', 'Web Technologies', 'Mehroz Khalid', 3],
-                ['COMP336', 'Computer Networks', 'M. Ahmad Hanif', 3],
-                ['COMP338', 'Database Systems', 'Samama Abbas', 3],
-                ['COMP343', 'Software Engineering', 'TBA', 3],
-                ['AHSS101', 'Communication & Presentation Skills', 'Dr. Muhammad Sarwar Hussain', 3],
-                ['MNGT204', 'Principles of Management', 'Dr. Muhammad Khalid Shahid', 3],
-            ];
-            $insC = $pdo->prepare("INSERT IGNORE INTO section_courses (section_id, course_code, course_name, teacher_name, credit_hours) VALUES (?, ?, ?, ?, ?)");
-            foreach ($verifiedCourses as $c) {
-                $insC->execute([$secId, $c[0], $c[1], $c[2], $c[3]]);
-            }
-        }
         $applied[] = 'seeded_sections';
     }
 
@@ -316,7 +321,7 @@ function run_portal_migrations(PDO $pdo)
                 'read_minutes' => 3,
                 'content_html' => '<p>Uploading an assignment minutes before the deadline is one of the most common sources of lost marks. Because <strong>cms.mul.edu.pk</strong> is the official university portal, you should always upload your work directly yourself—never share your CMS password with any third-party tool.</p>
 <h2>Before You Click Submit</h2>
-<ol><li><strong>Verify the file format:</strong> Confirm whether your instructor asked for PDF, DOCX, or a ZIP archive.</li><li><strong>Use a clear filename:</strong> Include your roll number and course code, e.g., <code>Roll050_COMP340_Assignment1.pdf</code>.</li><li><strong>Check the cover page:</strong> Confirm your full name, roll number, program/section, course title, and instructor name are accurate.</li><li><strong>Confirm the upload receipt:</strong> After uploading on <code>cms.mul.edu.pk</code>, refresh the assignment page and verify the file size and timestamp appear.</li></ol>
+<ol><li><strong>Verify the file format:</strong> Confirm whether your instructor asked for PDF, DOCX, or a ZIP archive.</li><li><strong>Use a clear filename:</strong> Include your roll number and course code, e.g., <code>Roll101_CS101_Assignment1.pdf</code>.</li><li><strong>Check the cover page:</strong> Confirm your full name, roll number, program/section, course title, and instructor name are accurate.</li><li><strong>Confirm the upload receipt:</strong> After uploading on <code>cms.mul.edu.pk</code>, refresh the assignment page and verify the file size and timestamp appear.</li></ol>
 <p>Use Campus Copilot\'s <strong>CMS Hub</strong> to keep a personal submission log of dates and marks alongside your official CMS uploads.</p>',
             ],
             [

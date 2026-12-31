@@ -150,7 +150,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <form method="post" class="form">
                     <?php echo csrf_field(); ?>
                     <label>Administrator Email
-                        <input type="email" name="email" value="<?php echo h($email); ?>" placeholder="2024s-mulbscs-050@mul.edu.pk" autocomplete="email" required>
+                        <input type="email" name="email" value="<?php echo h($email); ?>" placeholder="student@example.com" autocomplete="email" required>
                     </label>
                     <label>Password
                         <input type="password" name="password" autocomplete="current-password" required>

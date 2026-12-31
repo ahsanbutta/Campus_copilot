@@ -69,7 +69,7 @@ $user = current_user();
                 </div>
                 <div class="preview-row">
                     <div>
-                        <strong>COMP340 · Parallel Computing</strong>
+                        <strong>CS101 · Example Lecture</strong>
                         <div class="hint">09:00 – 10:30 · Reminder 10 min before</div>
                     </div>
                     <span class="badge ok">Up Next</span>

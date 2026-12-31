@@ -45,25 +45,18 @@ try {
     $pdo = db();
 
     generateLectureReminders($pdo, $uid);
-    generateAssignmentAlerts($pdo);
-    generateFeeAlerts($pdo);
+    generateAssignmentAlerts($pdo, $uid);
+    generateFeeAlerts($pdo, $uid);
     $unreadCount = unreadNotificationCount($pdo, $uid);
 
-    // 1. Today's lectures (ONLY this student's timetable)
-    $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM timetable WHERE user_id = ?");
-    $cntStmt->execute([$uid]);
-    $hasTimetable = ((int) $cntStmt->fetchColumn()) > 0;
+    // 1. Today's lectures (ONLY this student's personal + section timetable)
+    require_once __DIR__ . '/includes/sections.php';
+    $allMergedTT = get_merged_timetable($pdo, $uid);
+    $hasTimetable = count($allMergedTT) > 0;
 
     $todayNum = (int) date('N');
     if ($hasTimetable && $todayNum !== 7) {
-        $tlStmt = $pdo->prepare(
-            "SELECT t.*, c.code, c.title FROM timetable t
-             LEFT JOIN courses c ON t.course_id = c.id
-             WHERE t.day_of_week = ? AND t.user_id = ?
-             ORDER BY t.start_time ASC"
-        );
-        $tlStmt->execute([$todayNum, $uid]);
-        $todayRows = $tlStmt->fetchAll();
+        $todayRows = array_values(array_filter($allMergedTT, fn($r) => (int) $r['day_of_week'] === $todayNum));
         foreach ($todayRows as $lec) {
             if ($lec['start_time'] <= $nowTime && $nowTime < $lec['end_time']) {
                 $nowLecture = $lec;
@@ -74,25 +67,40 @@ try {
         }
     }
 
-    // 2. Assignment counts + top 4 pending with countdowns
-    foreach ($pdo->query("SELECT status, COUNT(*) AS n FROM assignments GROUP BY status")->fetchAll() as $r) {
+    // 2. Assignment counts + top 4 pending with countdowns (ONLY this student's personal + section assignments)
+    $asgCntStmt = $pdo->prepare("SELECT status, COUNT(*) AS n FROM assignments WHERE user_id = ? GROUP BY status");
+    $asgCntStmt->execute([$uid]);
+    foreach ($asgCntStmt->fetchAll() as $r) {
         if ($r['status'] === 'pending') $pendingCount = (int) $r['n'];
         if ($r['status'] === 'submitted') $submittedCount = (int) $r['n'];
         if ($r['status'] === 'graded') $gradedCount = (int) $r['n'];
     }
-    $odStmt = $pdo->prepare("SELECT COUNT(*) FROM assignments WHERE status = 'pending' AND due_date IS NOT NULL AND due_date < ?");
-    $odStmt->execute([$today]);
-    $overdueCount = (int) $odStmt->fetchColumn();
+    $secAsgs = get_section_assignments_for_user($pdo, $uid);
+    foreach ($secAsgs as $sa) {
+        if (($sa['student_status'] ?? 'pending') === 'uploaded') {
+            $submittedCount++;
+        } else {
+            $pendingCount++;
+            if (!empty($sa['due_date']) && $sa['due_date'] < $today) $overdueCount++;
+        }
+    }
+    $odStmt = $pdo->prepare("SELECT COUNT(*) FROM assignments WHERE user_id = ? AND status = 'pending' AND due_date IS NOT NULL AND due_date < ?");
+    $odStmt->execute([$uid, $today]);
+    $overdueCount += (int) $odStmt->fetchColumn();
 
-    $upcomingAsgs = $pdo->query(
+    $upStmt = $pdo->prepare(
         "SELECT a.id, a.title, a.due_date, a.is_sample, c.code
          FROM assignments a LEFT JOIN courses c ON a.course_id = c.id
-         WHERE a.status = 'pending'
+         WHERE a.user_id = ? AND a.status = 'pending'
          ORDER BY a.due_date IS NULL, a.due_date ASC LIMIT 4"
-    )->fetchAll();
+    );
+    $upStmt->execute([$uid]);
+    $upcomingAsgs = $upStmt->fetchAll();
 
-    // 3. Fee due date
-    $fee = $pdo->query("SELECT * FROM fees ORDER BY due_date ASC LIMIT 1")->fetch();
+    // 3. Fee due date (ONLY this student's personal fee record)
+    $feeStmt = $pdo->prepare("SELECT * FROM fees WHERE user_id = ? ORDER BY due_date ASC LIMIT 1");
+    $feeStmt->execute([$uid]);
+    $fee = $feeStmt->fetch() ?: null;
     if ($fee && !empty($fee['due_date'])) {
         $feeDaysLeft = (int) round((strtotime($fee['due_date']) - strtotime($today)) / 86400);
     }
@@ -114,10 +122,10 @@ try {
         $attPct = round(($attAttended / $attTotal) * 100, 1);
     }
 
-    // 5. Recent 4 alerts + latest official admin announcement
+    // 5. Recent 4 alerts (strictly this student only)
     $raStmt = $pdo->prepare(
         "SELECT id, type, title, is_read, created_at, link FROM notifications
-         WHERE user_id = ? OR user_id IS NULL
+         WHERE user_id = ?
          ORDER BY is_read ASC, created_at DESC LIMIT 4"
     );
     $raStmt->execute([$uid]);
@@ -157,6 +165,28 @@ $completionPct = $totalAsg > 0 ? round((($submittedCount + $gradedCount) / $tota
     <?php if ($dbError): ?>
         <div class="alert error">Database error: <?php echo h($dbError); ?></div>
     <?php else: ?>
+
+    <?php if (!$hasTimetable && $pendingCount === 0 && $attTotal === 0): ?>
+    <section class="card confirm-card" aria-label="Getting Started Checklist">
+        <span class="eyebrow">Welcome to Your Private Workspace</span>
+        <h2>Quick Setup Checklist</h2>
+        <p class="subtitle">Your account starts completely clean—no other student's data appears here. Complete these steps to activate automatic reminders:</p>
+        <ul class="onboarding-list">
+            <li>
+                <span><strong>1. Add or Import Your Timetable</strong> (CSV, ICS, PDF, or manual slots)</span>
+                <a href="import.php" class="btn small">Smart Import &rarr;</a>
+            </li>
+            <li>
+                <span><strong>2. Set Your Personal Fee Due Date</strong> (so 7d / 3d / 1d reminders work)</span>
+                <a href="resources.php" class="btn secondary small">Fees &amp; Resources &rarr;</a>
+            </li>
+            <li>
+                <span><strong>3. Configure Email, WhatsApp &amp; Quiet Hours</strong></span>
+                <a href="profile.php" class="btn ghost small">Notification Settings &rarr;</a>
+            </li>
+        </ul>
+    </section>
+    <?php endif; ?>
 
     <!-- KPI Summary Cards (with reduced-motion-safe animated counters) -->
     <section class="kpi-grid" aria-label="Key Performance Indicators">

@@ -73,6 +73,16 @@ try {
                     );
                     $ins->execute([$uid, $asgId, $origName, $extracted, json_encode($suggestions)]);
                     $newId = (int) $pdo->lastInsertId();
+                    // Persist uploaded binary privately in hosted TiDB Cloud (survives Vercel serverless cold starts)
+                    try {
+                        $rawBin = @file_get_contents($_FILES['assignment_file']['tmp_name']);
+                        if ($rawBin !== false && strlen($rawBin) <= 2097152) {
+                            $pdo->prepare("INSERT INTO file_blobs (user_id, review_id, filename, mime_type, content, size_bytes) VALUES (?, ?, ?, ?, ?, ?)")
+                                ->execute([$uid, $newId, $origName, $check['mime'] ?? 'application/octet-stream', $rawBin, strlen($rawBin)]);
+                        }
+                    } catch (Throwable $blobErr) {
+                        // Non-fatal if file_blobs not migrated yet
+                    }
                     header('Location: assignment_helper.php?review=' . $newId . '&msg=' . urlencode('Analysis complete: ' . count($suggestions) . ' suggestion(s) ready for your review.'));
                     exit;
                 }
@@ -258,13 +268,13 @@ require_once __DIR__ . '/includes/header.php';
             <input type="hidden" name="approved_body" value="<?php echo h($activeReview['final_text']); ?>">
             <div class="form-grid-3">
                 <label>Course / Subject
-                    <input type="text" name="subject" value="<?php echo h($activeReview['course_code'] ?? 'COMP340'); ?>" required>
+                    <input type="text" name="subject" value="<?php echo h($activeReview['course_code'] ?? ''); ?>" placeholder="e.g., CS101" required>
                 </label>
                 <label>Topic / Title
                     <input type="text" name="topic" value="<?php echo h(pathinfo($activeReview['original_filename'], PATHINFO_FILENAME)); ?>" required>
                 </label>
                 <label>Instructor
-                    <input type="text" name="teacher" placeholder="e.g., Mehroz Khalid" value="">
+                    <input type="text" name="teacher" placeholder="Instructor name" value="">
                 </label>
             </div>
             <div class="btn-row">

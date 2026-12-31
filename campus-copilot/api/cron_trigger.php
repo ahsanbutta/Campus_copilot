@@ -55,6 +55,54 @@ try {
         exit;
     }
 
+    // Safe Part 1 cleanup: removes ONLY unowned/seeded rows (preserves all real users & user-owned data)
+    if (isset($_GET['cleanup']) && $_GET['cleanup'] === '1') {
+        require_once __DIR__ . '/../includes/migrations.php';
+        run_portal_migrations($pdo);
+
+        $tablesToAudit = [
+            'assignments', 'upload_queue', 'fees', 'grades', 'complaints',
+            'courses', 'section_courses', 'exams', 'notifications',
+            'announcements', 'course_resources', 'rooms', 'scholarships',
+            'events', 'lost_found', 'cms_submissions', 'assignment_reviews',
+        ];
+        $before = [];
+        foreach ($tablesToAudit as $t) {
+            try {
+                $before[$t] = (int) $pdo->query("SELECT COUNT(*) FROM `{$t}`")->fetchColumn();
+            } catch (Throwable $e) {
+                $before[$t] = -1;
+            }
+        }
+
+        // Delete ONLY seeded/unowned rows (user_id IS NULL) or SAMPLE rows; keep all real user-owned data
+        foreach (['assignments', 'upload_queue', 'fees', 'grades', 'complaints', 'courses', 'exams', 'lost_found', 'notifications'] as $priv) {
+            try {
+                $pdo->exec("DELETE FROM `{$priv}` WHERE user_id IS NULL");
+            } catch (Throwable $e) {}
+        }
+        foreach (['section_courses', 'announcements', 'course_resources', 'rooms', 'scholarships', 'events'] as $seedTbl) {
+            try {
+                $pdo->exec("DELETE FROM `{$seedTbl}`");
+            } catch (Throwable $e) {}
+        }
+        // Scrub Roll050_COMP340 example from seeded article if present
+        try {
+            $pdo->exec("UPDATE articles SET content_html = REPLACE(content_html, 'Roll050_COMP340_Assignment1.pdf', 'Roll101_CS101_Assignment1.pdf')");
+        } catch (Throwable $e) {}
+
+        $after = [];
+        foreach ($tablesToAudit as $t) {
+            try {
+                $after[$t] = (int) $pdo->query("SELECT COUNT(*) FROM `{$t}`")->fetchColumn();
+            } catch (Throwable $e) {
+                $after[$t] = -1;
+            }
+        }
+        echo json_encode(['ok' => true, 'before' => $before, 'after' => $after]);
+        exit;
+    }
+
     // Optional one-time database schema bootstrap (?init=1)
     if (isset($_GET['init']) && $_GET['init'] === '1') {
         $exists = $pdo->query("SHOW TABLES LIKE 'users'")->fetchColumn();

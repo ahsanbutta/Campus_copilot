@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_contact'])) {
                     <input type="text" name="name" value="<?php echo h($name); ?>" placeholder="Your full name" required>
                 </label>
                 <label>Email Address
-                    <input type="email" name="email" value="<?php echo h($email); ?>" placeholder="student@mul.edu.pk" required>
+                    <input type="email" name="email" value="<?php echo h($email); ?>" placeholder="student@example.com" required>
                 </label>
                 <label>Subject
                     <input type="text" name="subject" value="<?php echo h($subject); ?>" placeholder="How can we help?" required>

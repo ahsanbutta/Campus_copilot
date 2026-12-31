@@ -56,12 +56,14 @@ function ai_execute_tool(PDO $pdo, $userId, $toolName, array $args, &$pendingAct
         case 'get_pending_assignments': {
             $sec = get_section_assignments_for_user($pdo, $uid);
             $secPending = array_values(array_filter($sec, fn($a) => ($a['student_status'] ?? 'pending') !== 'uploaded'));
-            $pers = $pdo->query(
+            $pSt = $pdo->prepare(
                 "SELECT a.id, a.title, a.due_date, a.status, c.code
                  FROM assignments a LEFT JOIN courses c ON a.course_id = c.id
-                 WHERE a.status = 'pending' ORDER BY a.due_date ASC LIMIT 20"
-            )->fetchAll();
-            return ['today' => $todayDate, 'section_pending' => $secPending, 'course_pending' => $pers];
+                 WHERE a.user_id = ? AND a.status = 'pending' ORDER BY a.due_date ASC LIMIT 20"
+            );
+            $pSt->execute([$uid]);
+            $pers = $pSt->fetchAll();
+            return ['today' => $todayDate, 'section_pending' => $secPending, 'personal_pending' => $pers];
         }
         case 'get_attendance_status': {
             $st = $pdo->prepare(
@@ -96,9 +98,12 @@ function ai_execute_tool(PDO $pdo, $userId, $toolName, array $args, &$pendingAct
             return ['courses' => $rows];
         }
         case 'get_fee_status': {
+            $st = $pdo->prepare("SELECT title, due_date, pay_via, status FROM fees WHERE user_id = ? ORDER BY due_date ASC LIMIT 5");
+            $st->execute([$uid]);
+            $rows = $st->fetchAll();
             return [
-                'challan_due_date' => '2026-12-25',
-                'amount' => 'Unknown — check official challan on cms.mul.edu.pk (never invented)',
+                'fees' => $rows,
+                'note' => empty($rows) ? 'No personal fee challan deadlines added yet. Add yours on Fees & Resources.' : 'Verify exact payable amount on cms.mul.edu.pk (never invented).',
                 'payment_routes' => ['Meezan Bank', 'Finja', 'Easypaisa'],
                 'official_portal' => 'https://cms.mul.edu.pk',
             ];

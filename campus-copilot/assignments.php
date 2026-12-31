@@ -29,9 +29,9 @@ $today = date('Y-m-d');
 
 try {
     $pdo = db();
-    generateAssignmentAlerts($pdo);
+    generateAssignmentAlerts($pdo, $uid);
 
-    // Step 1: Generate AI draft (requires topic + teacher confirmation)
+    // Step 1: Generate AI draft (requires topic + teacher confirmation + ownership check)
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ai_draft'])) {
         require_csrf();
         $aid = (int) $_POST['assignment_id'];
@@ -42,11 +42,14 @@ try {
         } else {
             $st = $pdo->prepare(
                 "SELECT a.*, c.code, c.title AS course_title, c.teacher FROM assignments a
-                 LEFT JOIN courses c ON a.course_id = c.id WHERE a.id = ?"
+                 LEFT JOIN courses c ON a.course_id = c.id WHERE a.id = ? AND a.user_id = ?"
             );
-            $st->execute([$aid]);
+            $st->execute([$aid, $uid]);
             $row = $st->fetch();
-            if ($row && $row['status'] === 'pending') {
+            if (!$row) {
+                http_response_code(403);
+                $msgError = 'Access denied: assignment not found in your account.';
+            } elseif ($row['status'] === 'pending') {
                 $draft = "AI STUDY DRAFT — {$row['title']} (" . ($row['code'] ?? 'Course') . ")\n"
                     . "Confirmed Topic: YES | Confirmed Instructor: " . ($row['teacher'] ?: 'Verify on CMS') . "\n"
                     . "Total Marks: " . ($row['total_marks'] ?? 'TBA') . " | Due Date: " . ($row['due_date'] ?: 'TBA') . "\n\n"
@@ -59,47 +62,53 @@ try {
                     . "IMPORTANT: This is a study draft only. Never submit an unverified draft as-is, and always upload manually on cms.mul.edu.pk.";
                 $up = $pdo->prepare(
                     "UPDATE assignments SET ai_draft = ?, workflow_status = 'draft_ready',
-                     teacher_confirmed = 1, topic_confirmed = 1 WHERE id = ?"
+                     teacher_confirmed = 1, topic_confirmed = 1 WHERE id = ? AND user_id = ?"
                 );
-                $up->execute([$draft, $aid]);
+                $up->execute([$draft, $aid, $uid]);
                 $msg = "AI study draft generated for \"{$row['title']}\". Nothing has been uploaded.";
             }
         }
     }
 
-    // Step 2: Request upload permission
+    // Step 2: Request upload permission (ownership verified)
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['request_upload'])) {
         require_csrf();
         $aid = (int) $_POST['assignment_id'];
-        $st = $pdo->prepare("SELECT * FROM assignments WHERE id = ?");
-        $st->execute([$aid]);
+        $st = $pdo->prepare("SELECT * FROM assignments WHERE id = ? AND user_id = ?");
+        $st->execute([$aid, $uid]);
         $row = $st->fetch();
-        if (!$row || $row['workflow_status'] === 'none') {
+        if (!$row) {
+            http_response_code(403);
+            $msgError = 'Access denied: assignment not found in your account.';
+        } elseif ($row['workflow_status'] === 'none') {
             $msgError = 'Generate and review an AI draft first before requesting upload permission.';
         } else {
             $ins = $pdo->prepare(
-                "INSERT INTO upload_queue (assignment_id, action, status, note)
-                 VALUES (?, 'upload_to_cms', 'pending_approval', 'Student requested permission to prepare manual CMS upload.')"
+                "INSERT INTO upload_queue (user_id, assignment_id, action, status, note)
+                 VALUES (?, ?, 'upload_to_cms', 'pending_approval', 'Student requested permission to prepare manual CMS upload.')"
             );
-            $ins->execute([$aid]);
-            $msg = 'Upload permission request added to the queue below. Approve it when ready.';
+            $ins->execute([$uid, $aid]);
+            $msg = 'Upload permission request added to your personal queue below. Approve it when ready.';
         }
     }
 
-    // Step 3: Approve or reject queue item (still does NOT upload)
+    // Step 3: Approve or reject queue item (strictly owned by this student)
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['queue_decide'])) {
         require_csrf();
         $qid = (int) $_POST['queue_id'];
         $decision = $_POST['decision'] ?? '';
         if (in_array($decision, ['approved', 'rejected'], true)) {
-            $up = $pdo->prepare("UPDATE upload_queue SET status = ?, decided_at = NOW() WHERE id = ?");
-            $up->execute([$decision, $qid]);
-            if ($decision === 'approved') {
-                $qRow = $pdo->prepare("SELECT assignment_id FROM upload_queue WHERE id = ?");
-                $qRow->execute([$qid]);
+            $up = $pdo->prepare("UPDATE upload_queue SET status = ?, decided_at = NOW() WHERE id = ? AND user_id = ?");
+            $up->execute([$decision, $qid, $uid]);
+            if ($up->rowCount() === 0) {
+                http_response_code(403);
+                $msgError = 'Access denied: queue item not found in your account.';
+            } elseif ($decision === 'approved') {
+                $qRow = $pdo->prepare("SELECT assignment_id FROM upload_queue WHERE id = ? AND user_id = ?");
+                $qRow->execute([$qid, $uid]);
                 $aid = (int) $qRow->fetchColumn();
                 if ($aid > 0) {
-                    $pdo->prepare("UPDATE assignments SET workflow_status = 'ready_to_upload' WHERE id = ?")->execute([$aid]);
+                    $pdo->prepare("UPDATE assignments SET workflow_status = 'ready_to_upload' WHERE id = ? AND user_id = ?")->execute([$aid, $uid]);
                 }
                 $msg = 'Permission approved. Please upload your finalized file manually on cms.mul.edu.pk, then confirm below.';
             } else {
@@ -108,14 +117,20 @@ try {
         }
     }
 
-    // Step 4: Student confirms manual upload on CMS
+    // Step 4: Student confirms manual upload on CMS (strictly owned by this student)
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_uploaded'])) {
         require_csrf();
         $aid = (int) $_POST['assignment_id'];
-        $pdo->prepare("UPDATE assignments SET status = 'submitted' WHERE id = ?")->execute([$aid]);
-        $pdo->prepare("UPDATE upload_queue SET status = 'done_manual', decided_at = NOW() WHERE assignment_id = ? AND status = 'approved'")->execute([$aid]);
-        notifyCreate($pdo, 'assignment', 'Assignment Marked Uploaded', 'You confirmed manual submission on cms.mul.edu.pk.', 'assignments.php', 0, $uid);
-        $msg = 'Assignment marked as submitted after your manual CMS upload confirmation.';
+        $upA = $pdo->prepare("UPDATE assignments SET status = 'submitted' WHERE id = ? AND user_id = ?");
+        $upA->execute([$aid, $uid]);
+        if ($upA->rowCount() === 0) {
+            http_response_code(403);
+            $msgError = 'Access denied: assignment not found in your account.';
+        } else {
+            $pdo->prepare("UPDATE upload_queue SET status = 'done_manual', decided_at = NOW() WHERE assignment_id = ? AND user_id = ? AND status = 'approved'")->execute([$aid, $uid]);
+            notifyCreate($pdo, 'assignment', 'Assignment Marked Uploaded', 'You confirmed manual submission on cms.mul.edu.pk.', 'assignments.php', 0, $uid);
+            $msg = 'Assignment marked as submitted after your manual CMS upload confirmation.';
+        }
     }
 
     // Section Assignment per-student status toggle (private per student)
@@ -138,18 +153,24 @@ try {
     $sectionAssignments = get_section_assignments_for_user($pdo, $uid);
     $userSection = get_user_section($pdo, $uid);
 
-    $assignments = $pdo->query(
+    $aSt = $pdo->prepare(
         "SELECT a.*, c.code, c.teacher FROM assignments a
          LEFT JOIN courses c ON a.course_id = c.id
+         WHERE a.user_id = ?
          ORDER BY FIELD(a.status, 'pending', 'submitted', 'graded'), a.due_date ASC"
-    )->fetchAll();
+    );
+    $aSt->execute([$uid]);
+    $assignments = $aSt->fetchAll();
 
-    $queue = $pdo->query(
+    $qSt = $pdo->prepare(
         "SELECT q.*, a.title AS asg_title, c.code FROM upload_queue q
          LEFT JOIN assignments a ON q.assignment_id = a.id
          LEFT JOIN courses c ON a.course_id = c.id
+         WHERE q.user_id = ?
          ORDER BY q.requested_at DESC LIMIT 10"
-    )->fetchAll();
+    );
+    $qSt->execute([$uid]);
+    $queue = $qSt->fetchAll();
 } catch (PDOException $e) {
     $dbError = $e->getMessage();
 }

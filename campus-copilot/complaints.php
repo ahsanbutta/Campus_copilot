@@ -40,17 +40,19 @@ try {
         $dept = $deptMap[$cat];
         if ($title !== '') {
             $ins = $pdo->prepare(
-                "INSERT INTO complaints (student_name, roll_no, category, title, details, department, status, sla_due, is_sample)
-                 VALUES (?, ?, ?, ?, ?, ?, 'open', DATE_ADD(NOW(), INTERVAL 3 DAY), 0)"
+                "INSERT INTO complaints (user_id, student_name, roll_no, category, title, details, department, status, sla_due, is_sample)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 'open', DATE_ADD(NOW(), INTERVAL 3 DAY), 0)"
             );
-            $ins->execute([$user['name'], $user['roll_no'], $cat, $title, $details, $dept]);
+            $ins->execute([$uid, $user['name'], $user['roll_no'], $cat, $title, $details, $dept]);
             notifyCreate($pdo, 'complaint', "Complaint Routed — {$dept}",
                 "Your complaint \"{$title}\" was routed to {$dept} with a 3-day SLA.", 'complaints.php', 0, $uid);
             $msg = "Complaint submitted and automatically routed to {$dept} (3-day SLA).";
         }
     }
 
-    $complaints = $pdo->query("SELECT * FROM complaints ORDER BY created_at DESC LIMIT 25")->fetchAll();
+    $cStmt = $pdo->prepare("SELECT * FROM complaints WHERE user_id = ? ORDER BY created_at DESC LIMIT 25");
+    $cStmt->execute([$uid]);
+    $complaints = $cStmt->fetchAll();
 } catch (PDOException $e) {
     $dbError = $e->getMessage();
 }

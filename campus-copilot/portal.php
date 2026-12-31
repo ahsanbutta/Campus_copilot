@@ -29,7 +29,7 @@ require_once __DIR__ . '/includes/header.php';
                 <li><strong>10-Minute Lecture Reminders:</strong> Generated from your private timetable before each class starts.</li>
                 <li><strong>75% Attendance Alerts:</strong> Triggered automatically whenever any subject drops below 75%.</li>
                 <li><strong>Assignment Deadline Alerts:</strong> Overdue and upcoming 3-day reminders in your inbox.</li>
-                <li><strong>Fee Challan Reminders:</strong> Countdown alerts ahead of the 25-12-2026 due date.</li>
+                <li><strong>Fee Challan Reminders:</strong> Countdown alerts ahead of your personal fee due dates.</li>
                 <li><strong>Complaint Auto-Escalation:</strong> Open complaints older than 3 days automatically escalate.</li>
             </ul>
         </article>

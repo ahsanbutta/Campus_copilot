@@ -256,7 +256,7 @@ require_once __DIR__ . '/includes/header.php';
                 <input type="file" name="import_file" accept=".csv,.ics,.pdf,.png,.jpg,.jpeg,.webp">
             </label>
             <label>Or Paste CSV / Schedule Lines Directly
-                <textarea name="pasted_text" rows="5" placeholder="Day,Start,End,Course Code,Course Name,Teacher,Room&#10;Monday,09:00,10:30,COMP340,Web Technologies,Mehroz Khalid,Lab-3"></textarea>
+                <textarea name="pasted_text" rows="5" placeholder="Day,Start,End,Course Code,Course Name,Teacher,Room&#10;Monday,09:00,10:30,CS101,Course Title,Instructor Name,Room 101"></textarea>
             </label>
             <button type="submit" name="extract_timetable" class="btn">Extract &amp; Preview Lectures</button>
         </form>

@@ -365,7 +365,7 @@ require_once __DIR__ . '/includes/header.php';
             <form method="post" enctype="multipart/form-data" class="form">
                 <?php echo csrf_field(); ?>
                 <label>Paste Assignment List (one per line)
-                    <textarea name="cms_assignments" rows="4" placeholder="COMP340 | Assignment 4 - MPI Basics | 2026-12-28 | 20"></textarea>
+                    <textarea name="cms_assignments" rows="4" placeholder="CS101 | Assignment 1 - Topic | 2027-01-15 | 20"></textarea>
                 </label>
                 <label>Or Upload CSV / TXT File (optional, max 2 MB)
                     <input type="file" name="assignments_file" accept=".csv,.txt">
@@ -380,7 +380,7 @@ require_once __DIR__ . '/includes/header.php';
             <form method="post" enctype="multipart/form-data" class="form">
                 <?php echo csrf_field(); ?>
                 <label>Paste Marks List (one per line)
-                    <textarea name="cms_marks" rows="4" placeholder="COMP336 | Quiz 2 | 9 | 10 | 10"></textarea>
+                    <textarea name="cms_marks" rows="4" placeholder="CS101 | Quiz 1 | 9 | 10 | 10"></textarea>
                 </label>
                 <label>Or Upload CSV / TXT File (optional, max 2 MB)
                     <input type="file" name="marks_file" accept=".csv,.txt">

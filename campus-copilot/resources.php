@@ -2,11 +2,12 @@
 // ============================================================
 // Campus Copilot — resources.php (LMS Workspace)
 // Fees & Resources Download Centre.
-// Fee challan due 25-12-2026 (amount unknown — never invented).
+// Personal fee challan reminders (amount unknown — never invented).
 // Download buttons appear ONLY where a real local file exists.
 // ============================================================
 require_once __DIR__ . '/includes/auth.php';
 require_login();
+$uid = current_user_id();
 
 $layout = 'app';
 $pageTitle = 'Fees & Resources';
@@ -16,11 +17,27 @@ require_once __DIR__ . '/includes/header.php';
 $fee = null;
 $feeDays = null;
 $resources = [];
+$msg = '';
 $dbError = '';
 
 try {
     $pdo = db();
-    $fee = $pdo->query("SELECT * FROM fees ORDER BY due_date ASC LIMIT 1")->fetch();
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_fee'])) {
+        require_csrf();
+        $ftitle = trim((string) ($_POST['fee_title'] ?? 'Semester Fee Challan'));
+        $fdue = trim((string) ($_POST['due_date'] ?? ''));
+        $fvia = trim((string) ($_POST['pay_via'] ?? 'Meezan Bank / Finja / Easypaisa'));
+        if ($fdue !== '') {
+            $pdo->prepare("DELETE FROM fees WHERE user_id = ?")->execute([$uid]);
+            $pdo->prepare("INSERT INTO fees (user_id, title, due_date, pay_via, status) VALUES (?, ?, ?, ?, 'unpaid')")
+                ->execute([$uid, $ftitle ?: 'Semester Fee Challan', $fdue, $fvia ?: 'Meezan Bank / Finja / Easypaisa']);
+            $msg = 'Your personal fee challan due date has been saved.';
+        }
+    }
+
+    $fStmt = $pdo->prepare("SELECT * FROM fees WHERE user_id = ? ORDER BY due_date ASC LIMIT 1");
+    $fStmt->execute([$uid]);
+    $fee = $fStmt->fetch() ?: null;
     if ($fee && !empty($fee['due_date'])) {
         $feeDays = (int) round((strtotime($fee['due_date']) - strtotime(date('Y-m-d'))) / 86400);
     }
@@ -42,19 +59,26 @@ try {
         <a href="https://cms.mul.edu.pk" target="_blank" rel="noopener" class="btn secondary small">Open MUL CMS &rarr;</a>
     </div>
 
+    <?php if ($msg): ?><div class="alert ok"><?php echo h($msg); ?></div><?php endif; ?>
     <?php if ($dbError): ?>
         <div class="alert error">Database error: <?php echo h($dbError); ?></div>
     <?php else: ?>
 
     <section class="grid-2">
         <article class="card fee-card">
-            <span class="eyebrow">Semester Fee Challan</span>
-            <h2><?php echo h($fee['title'] ?? 'Semester Fee Challan'); ?></h2>
-            <p class="big">Due: <?php echo $fee ? h(date('d M Y', strtotime($fee['due_date']))) : '25 Dec 2026'; ?></p>
+            <span class="eyebrow">Personal Fee Challan Reminder</span>
+            <h2><?php echo h($fee['title'] ?? 'No Fee Challan Added Yet'); ?></h2>
+            <p class="big"><?php echo $fee ? ('Due: ' . h(date('d M Y', strtotime($fee['due_date'])))) : 'Add your own due date below'; ?></p>
             <?php if ($feeDays !== null): ?>
                 <p><span class="badge warn"><?php echo $feeDays >= 0 ? $feeDays . ' day(s) remaining' : abs($feeDays) . ' day(s) overdue'; ?></span></p>
             <?php endif; ?>
-            <p><strong>Payable Amount:</strong> Unknown — verify your exact challan amount on <strong>cms.mul.edu.pk</strong>. Campus Copilot never invents or estimates fee amounts.</p>
+            <p><strong>Payable Amount:</strong> Verify your exact challan amount on <strong>cms.mul.edu.pk</strong>. Campus Copilot never invents or estimates fee amounts.</p>
+            <form method="post" class="form">
+                <?php echo csrf_field(); ?>
+                <label>Challan Label <input type="text" name="fee_title" value="<?php echo h($fee['title'] ?? ''); ?>" placeholder="e.g., Semester Fee Challan"></label>
+                <label>Due Date <input type="date" name="due_date" value="<?php echo h($fee['due_date'] ?? ''); ?>" required></label>
+                <button type="submit" name="save_fee" class="btn small">Save My Fee Due Date</button>
+            </form>
         </article>
 
         <article class="card">

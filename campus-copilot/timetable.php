@@ -87,7 +87,8 @@ try {
         $eStmt->execute([(int) $_GET['edit'], $uid]);
         $editLecture = $eStmt->fetch();
         if (!$editLecture) {
-            $msgError = 'You can only edit lectures in your own timetable.';
+            http_response_code(403);
+            $msgError = 'Access denied (403): You can only view or edit lectures in your own timetable.';
         }
     }
 

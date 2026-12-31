@@ -134,10 +134,10 @@ require_once __DIR__ . '/includes/header.php';
             <form method="post" class="form">
                 <?php echo csrf_field(); ?>
                 <label>Full Name
-                    <input type="text" name="name" value="<?php echo h($name); ?>" placeholder="e.g., Ali Raza" autocomplete="name" required>
+                    <input type="text" name="name" value="<?php echo h($name); ?>" placeholder="Your full name" autocomplete="name" required>
                 </label>
                 <label>Roll Number
-                    <input type="text" name="roll_no" value="<?php echo h($rollNo); ?>" placeholder="e.g., 051" required>
+                    <input type="text" name="roll_no" value="<?php echo h($rollNo); ?>" placeholder="e.g., 101" required>
                 </label>
                 <label>Program, Semester &amp; Section (Auto-loads Section Schedule)
                     <select name="section_id">
@@ -150,7 +150,7 @@ require_once __DIR__ . '/includes/header.php';
                     </select>
                 </label>
                 <label>University Email
-                    <input type="email" name="email" value="<?php echo h($email); ?>" placeholder="2024s-mulbscs-051@mul.edu.pk" autocomplete="email" required>
+                    <input type="email" name="email" value="<?php echo h($email); ?>" placeholder="student@example.com" autocomplete="email" required>
                 </label>
                 <label>Strong Password (min 10 chars, upper, lower, number)
                     <input type="password" name="password" minlength="10" autocomplete="new-password" required>

@@ -49,6 +49,9 @@ if ($relPath === 'sitemap.xml') {
 } elseif ($relPath === 'db-migrate') {
     $_GET['migrate'] = '1';
     $relPath = 'api/cron_trigger.php';
+} elseif ($relPath === 'db-cleanup') {
+    $_GET['cleanup'] = '1';
+    $relPath = 'api/cron_trigger.php';
 } elseif (in_array($relPath, ['features', 'about', 'faq', 'contact', 'articles'], true)) {
     $relPath .= '.php';
 } elseif (preg_match('#^articles/([a-z0-9\-]+)$#i', $relPath, $m)) {
