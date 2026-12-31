@@ -47,6 +47,14 @@ try {
 
     $pdo = db();
 
+    // Non-destructive schema migration (?migrate=1)
+    if (isset($_GET['migrate']) && $_GET['migrate'] === '1') {
+        require_once __DIR__ . '/../includes/migrations.php';
+        $applied = run_portal_migrations($pdo);
+        echo json_encode(['ok' => true, 'migrated' => $applied]);
+        exit;
+    }
+
     // Optional one-time database schema bootstrap (?init=1)
     if (isset($_GET['init']) && $_GET['init'] === '1') {
         $exists = $pdo->query("SHOW TABLES LIKE 'users'")->fetchColumn();

@@ -16,11 +16,12 @@ $notifJs = file_exists(__DIR__ . '/../assets/notifications.min.js') ? 'assets/no
         <div>
             <h4>Website</h4>
             <ul class="footer-col-list">
-                <li><a href="<?php echo h($basePath); ?>index.php">Home</a></li>
-                <li><a href="<?php echo h($basePath); ?>features.php">Features</a></li>
-                <li><a href="<?php echo h($basePath); ?>about.php">About</a></li>
-                <li><a href="<?php echo h($basePath); ?>faq.php">FAQ</a></li>
-                <li><a href="<?php echo h($basePath); ?>contact.php">Contact</a></li>
+                <li><a href="<?php echo h(public_url('', $basePath)); ?>">Home</a></li>
+                <li><a href="<?php echo h(public_url('features', $basePath)); ?>">Features</a></li>
+                <li><a href="<?php echo h(public_url('articles', $basePath)); ?>">Student Guides</a></li>
+                <li><a href="<?php echo h(public_url('about', $basePath)); ?>">About</a></li>
+                <li><a href="<?php echo h(public_url('faq', $basePath)); ?>">FAQ</a></li>
+                <li><a href="<?php echo h(public_url('contact', $basePath)); ?>">Contact</a></li>
             </ul>
         </div>
         <div>

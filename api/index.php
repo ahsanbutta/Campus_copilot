@@ -14,23 +14,46 @@ if ($appRoot === false) {
 $uriPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $uriPath = rawurldecode((string) $uriPath);
 $relPath = ltrim($uriPath, '/');
+$qs = $_SERVER['QUERY_STRING'] ?? '';
+$qsSuffix = $qs !== '' ? ('?' . $qs) : '';
+
+// 301 Redirect legacy .php public URLs to canonical clean URLs
+$phpToClean = [
+    'index.php'    => '/',
+    'features.php' => '/features',
+    'about.php'    => '/about',
+    'faq.php'      => '/faq',
+    'contact.php'  => '/contact',
+    'articles.php' => '/articles',
+];
+if (isset($phpToClean[$relPath])) {
+    header('Location: ' . $phpToClean[$relPath] . $qsSuffix, true, 301);
+    exit;
+}
 
 // Default homepage
 if ($relPath === '') {
     $relPath = 'index.php';
 }
 
-// Clean public URLs (mirrors .htaccess)
-if (in_array($relPath, ['features', 'about', 'faq', 'contact'], true)) {
-    $relPath .= '.php';
-}
-
-// Clean scheduler routes (avoids /api/*.php edge blocks on Vercel)
-if ($relPath === 'scheduler') {
+// Dynamic SEO & automation routes
+if ($relPath === 'sitemap.xml') {
+    $relPath = 'sitemap.php';
+} elseif ($relPath === 'robots.txt') {
+    $relPath = 'robots.php';
+} elseif ($relPath === 'scheduler') {
     $relPath = 'api/cron_trigger.php';
 } elseif ($relPath === 'db-init') {
     $_GET['init'] = '1';
     $relPath = 'api/cron_trigger.php';
+} elseif ($relPath === 'db-migrate') {
+    $_GET['migrate'] = '1';
+    $relPath = 'api/cron_trigger.php';
+} elseif (in_array($relPath, ['features', 'about', 'faq', 'contact', 'articles'], true)) {
+    $relPath .= '.php';
+} elseif (preg_match('#^articles/([a-z0-9\-]+)$#i', $relPath, $m)) {
+    $_GET['slug'] = $m[1];
+    $relPath = 'article.php';
 }
 
 // Block sensitive files and internal directories (mirrors .htaccess)
@@ -52,6 +75,15 @@ if (is_dir($candidate)) {
 
 $realTarget = realpath($candidate);
 if ($realTarget === false || strpos($realTarget, $appRoot) !== 0 || !is_file($realTarget)) {
+    $notFound = $appRoot . DIRECTORY_SEPARATOR . '404.php';
+    if (is_file($notFound)) {
+        $_SERVER['SCRIPT_FILENAME'] = $notFound;
+        $_SERVER['SCRIPT_NAME'] = '/404.php';
+        $_SERVER['PHP_SELF'] = '/404.php';
+        chdir($appRoot);
+        require $notFound;
+        exit;
+    }
     http_response_code(404);
     echo '404 Not Found';
     exit;

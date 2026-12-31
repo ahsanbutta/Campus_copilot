@@ -1,5 +1,6 @@
 # Campus Copilot — Apache Security, Clean URLs & Performance Rules
 Options -Indexes
+ErrorDocument 404 /404.php
 
 # Block direct web access to sensitive files and directories
 <FilesMatch "(^\.env|\.sql$|\.md$|\.env\.example$)">
@@ -12,10 +13,21 @@ Options -Indexes
     # Block internal directories
     RewriteRule ^(includes|cron)/ - [F,L]
 
-    # Clean extensionless URLs for public pages (/features, /about, /faq, /contact)
+    # Dynamic sitemap.xml & robots.txt
+    RewriteRule ^sitemap\.xml$ sitemap.php [L]
+    RewriteRule ^robots\.txt$ robots.php [L]
+
+    # 301 Redirect public .php URLs to clean URLs
+    RewriteCond %{THE_REQUEST} \s/+(.*/)?index\.php[\s?] [NC]
+    RewriteRule ^index\.php$ ./ [R=301,L]
+    RewriteCond %{THE_REQUEST} \s/+(.*/)?(features|about|faq|contact|articles)\.php[\s?] [NC]
+    RewriteRule ^(features|about|faq|contact|articles)\.php$ $1 [R=301,L]
+
+    # Clean extensionless URLs for public pages
+    RewriteRule ^articles/([a-z0-9\-]+)$ article.php?slug=$1 [L,QSA,NC]
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^(features|about|faq|contact)$ $1.php [L,QSA]
+    RewriteRule ^(features|about|faq|contact|articles)$ $1.php [L,QSA]
 </IfModule>
 
 # HTTP Security Headers

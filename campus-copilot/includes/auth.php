@@ -1,13 +1,23 @@
 <?php
 // ============================================================
 // Campus Copilot — includes/auth.php
-// Unified authentication & role-based session helper.
-// Passwords are stored with bcrypt (password_hash / password_verify).
-// Roles: 'student' (default) and 'admin'.
+// Unified authentication, role-based sessions, rate limiting,
+// strong password policy, and admin audit logging.
 // ============================================================
 require_once __DIR__ . '/../config.php';
 
 start_secure_session();
+
+/** Client IP address (proxy-aware for Vercel / reverse proxies). */
+function client_ip()
+{
+    $fwd = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '';
+    if ($fwd !== '') {
+        $parts = explode(',', $fwd);
+        return substr(trim($parts[0]), 0, 64);
+    }
+    return substr((string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'), 0, 64);
+}
 
 /** Logged-in user (array with id, name, roll_no, email, role) or null. */
 function current_user()
@@ -29,6 +39,13 @@ function is_admin()
     return $u !== null && ($u['role'] ?? 'student') === 'admin';
 }
 
+/** True if logged-in user is admin or verified class representative (CR). */
+function is_admin_or_cr()
+{
+    $u = current_user();
+    return $u !== null && in_array($u['role'] ?? 'student', ['admin', 'cr'], true);
+}
+
 /** Require any logged-in user; otherwise redirect to login.php. */
 function require_login($basePath = '')
 {
@@ -44,6 +61,98 @@ function require_admin($basePath = '')
     if (!is_admin()) {
         header('Location: ' . $basePath . 'admin/login.php');
         exit;
+    }
+}
+
+/** Validate strong password policy (min 10 chars, upper, lower, digit). */
+function validate_strong_password($password)
+{
+    $password = (string) $password;
+    if (strlen($password) < 10) {
+        return 'Password must be at least 10 characters long.';
+    }
+    if (!preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password) || !preg_match('/[0-9]/', $password)) {
+        return 'Password must include at least one uppercase letter, one lowercase letter, and one number.';
+    }
+    return '';
+}
+
+/** Ensure auth_attempts table exists without breaking legacy DBs. */
+function ensure_auth_security_tables(PDO $pdo)
+{
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    try {
+        require_once __DIR__ . '/migrations.php';
+        run_portal_migrations($pdo);
+    } catch (Throwable $e) {
+        // Ignore if DB is read-only; caller handles gracefully
+    }
+}
+
+/**
+ * Check login rate limit (max 5 failed attempts in 15 minutes per email or IP).
+ * @return array ['blocked' => bool, 'wait_minutes' => int]
+ */
+function check_login_rate_limit(PDO $pdo, $email, $scope = 'student', $maxAttempts = 5, $windowMinutes = 15)
+{
+    try {
+        ensure_auth_security_tables($pdo);
+        $ip = client_ip();
+        $email = strtolower(trim((string) $email));
+        $since = date('Y-m-d H:i:s', time() - ($windowMinutes * 60));
+
+        $st = $pdo->prepare(
+            "SELECT COUNT(*) FROM auth_attempts
+             WHERE scope = ? AND succeeded = 0 AND created_at >= ?
+               AND (ip_address = ? OR (email <> '' AND email = ?))"
+        );
+        $st->execute([$scope, $since, $ip, $email]);
+        $fails = (int) $st->fetchColumn();
+        if ($fails >= $maxAttempts) {
+            return ['blocked' => true, 'wait_minutes' => $windowMinutes];
+        }
+    } catch (Throwable $e) {
+        // Do not block valid login if audit table check fails
+    }
+    return ['blocked' => false, 'wait_minutes' => 0];
+}
+
+/** Record a login attempt (success or failure). */
+function record_auth_attempt(PDO $pdo, $email, $succeeded, $scope = 'student')
+{
+    try {
+        ensure_auth_security_tables($pdo);
+        $st = $pdo->prepare(
+            "INSERT INTO auth_attempts (scope, email, ip_address, succeeded) VALUES (?, ?, ?, ?)"
+        );
+        $st->execute([$scope, strtolower(trim((string) $email)), client_ip(), $succeeded ? 1 : 0]);
+    } catch (Throwable $e) {
+        // Silent fail on logging
+    }
+}
+
+/** Record an entry in admin_audit_log. */
+function log_admin_audit(PDO $pdo, $adminId, $email, $action, $details = '')
+{
+    try {
+        ensure_auth_security_tables($pdo);
+        $ua = substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255);
+        $st = $pdo->prepare(
+            "INSERT INTO admin_audit_log (admin_id, email, action, details, ip_address, user_agent)
+             VALUES (?, ?, ?, ?, ?, ?)"
+        );
+        $st->execute([
+            $adminId !== null ? (int) $adminId : null,
+            strtolower(trim((string) $email)),
+            substr((string) $action, 0, 80),
+            (string) $details,
+            client_ip(),
+            $ua,
+        ]);
+    } catch (Throwable $e) {
+        // Silent fail on logging
     }
 }
 
@@ -65,8 +174,10 @@ function login_user($pdo, $email, $password)
         'name' => $u['name'],
         'roll_no' => $u['roll_no'],
         'email' => $u['email'],
-        'role' => ($u['role'] ?? 'student') === 'admin' ? 'admin' : 'student',
+        'role' => in_array($u['role'] ?? 'student', ['admin', 'cr', 'student'], true) ? $u['role'] : 'student',
+        'section_id' => isset($u['section_id']) ? ($u['section_id'] !== null ? (int) $u['section_id'] : null) : null,
     ];
+    $_SESSION['last_activity'] = time();
     return $_SESSION['student'];
 }
 
@@ -79,7 +190,7 @@ function login_student($pdo, $email, $password)
 /** Log out current user cleanly. */
 function logout_student()
 {
-    unset($_SESSION['student'], $_SESSION['admin']);
+    unset($_SESSION['student'], $_SESSION['admin'], $_SESSION['last_activity']);
     if (session_status() === PHP_SESSION_ACTIVE) {
         session_regenerate_id(true);
     }

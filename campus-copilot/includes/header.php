@@ -69,13 +69,14 @@ if ($headerUser && !empty($headerUser['name'])) {
     $parts = preg_split('/\s+/', trim($headerUser['name']));
     $initials = strtoupper(substr($parts[0], 0, 1) . (isset($parts[1]) ? substr($parts[1], 0, 1) : ''));
 }
-$indexablePages = ['home', 'features', 'about', 'faq', 'contact'];
+$indexablePages = ['home', 'features', 'about', 'faq', 'contact', 'articles', 'article'];
 $isIndexable = ($layout === 'public') && in_array($activeKey, $indexablePages, true);
 $robotsContent = $robotsMeta ?? ($isIndexable ? 'index, follow' : 'noindex, nofollow');
 $fullTitle = !empty($seoTitle) ? $seoTitle : (($pageTitle ?? 'Campus Copilot') . ' — ' . SITE_TITLE);
-$descContent = !empty($metaDescription) ? $metaDescription : 'Campus Copilot is an independent student project for Minhaj University Lahore students to manage private timetables, 75% attendance, deadlines, and smart reminders.';
+$descContent = !empty($metaDescription) ? $metaDescription : 'Campus Copilot is an independent student project for Minhaj University Lahore students to manage timetables, 75% attendance, deadlines, and smart reminders.';
 $siteRoot = site_base_url($basePath);
 $canonicalUrl = $siteRoot . '/' . ltrim((string) ($canonicalSlug ?? ($activeKey === 'home' ? '' : $activeKey)), '/');
+$ogImageUrl = file_exists(__DIR__ . '/../assets/og-image.png') ? ($siteRoot . '/assets/og-image.png') : ($siteRoot . '/assets/icon-512.png');
 $cssHref = file_exists(__DIR__ . '/../assets/style.min.css') ? 'assets/style.min.css' : 'assets/style.css';
 $themeInitSrc = file_exists(__DIR__ . '/../assets/theme-init.min.js') ? 'assets/theme-init.min.js' : 'assets/theme-init.js';
 ?>
@@ -87,17 +88,21 @@ $themeInitSrc = file_exists(__DIR__ . '/../assets/theme-init.min.js') ? 'assets/
 <title><?php echo h($fullTitle); ?></title>
 <meta name="description" content="<?php echo h($descContent); ?>">
 <meta name="robots" content="<?php echo h($robotsContent); ?>">
+<?php if (GOOGLE_SITE_VERIFICATION !== ''): ?>
+<meta name="google-site-verification" content="<?php echo h(GOOGLE_SITE_VERIFICATION); ?>">
+<?php endif; ?>
 <?php if ($isIndexable): ?>
 <link rel="canonical" href="<?php echo h($canonicalUrl); ?>">
-<meta property="og:type" content="website">
+<meta property="og:type" content="<?php echo h($ogType ?? 'website'); ?>">
 <meta property="og:site_name" content="Campus Copilot">
 <meta property="og:title" content="<?php echo h($fullTitle); ?>">
 <meta property="og:description" content="<?php echo h($descContent); ?>">
 <meta property="og:url" content="<?php echo h($canonicalUrl); ?>">
-<meta property="og:image" content="<?php echo h($siteRoot . '/assets/icon-512.png'); ?>">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="<?php echo h($ogImageUrl); ?>">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="<?php echo h($fullTitle); ?>">
 <meta name="twitter:description" content="<?php echo h($descContent); ?>">
+<meta name="twitter:image" content="<?php echo h($ogImageUrl); ?>">
 <?php endif; ?>
 <meta name="theme-color" content="#0f2942">
 <link rel="manifest" href="<?php echo h($basePath); ?>manifest.json">
@@ -115,7 +120,7 @@ $themeInitSrc = file_exists(__DIR__ . '/../assets/theme-init.min.js') ? 'assets/
 <?php if ($layout === 'public'): ?>
 <header class="pub-header">
     <div class="wrap pub-header-inner">
-        <a href="<?php echo h($basePath); ?>index.php" class="brand brand-dark">
+        <a href="<?php echo h(public_url('', $basePath)); ?>" class="brand brand-dark">
             <span class="brand-mark"><?php echo svg_icon('cap'); ?></span>
             <span>
                 <strong>Campus Copilot</strong>
@@ -129,11 +134,12 @@ $themeInitSrc = file_exists(__DIR__ . '/../assets/theme-init.min.js') ? 'assets/
 
         <div class="pub-nav-drawer" id="pubNavDrawer">
             <nav class="pub-nav" aria-label="Primary">
-                <a href="<?php echo h($basePath); ?>index.php"<?php echo nav_attr('home', $activeKey); ?>>Home</a>
-                <a href="<?php echo h($basePath); ?>features.php"<?php echo nav_attr('features', $activeKey); ?>>Features</a>
-                <a href="<?php echo h($basePath); ?>about.php"<?php echo nav_attr('about', $activeKey); ?>>About</a>
-                <a href="<?php echo h($basePath); ?>faq.php"<?php echo nav_attr('faq', $activeKey); ?>>FAQ</a>
-                <a href="<?php echo h($basePath); ?>contact.php"<?php echo nav_attr('contact', $activeKey); ?>>Contact</a>
+                <a href="<?php echo h(public_url('', $basePath)); ?>"<?php echo nav_attr('home', $activeKey); ?>>Home</a>
+                <a href="<?php echo h(public_url('features', $basePath)); ?>"<?php echo nav_attr('features', $activeKey); ?>>Features</a>
+                <a href="<?php echo h(public_url('articles', $basePath)); ?>"<?php echo nav_attr('articles', $activeKey); ?>>Guides</a>
+                <a href="<?php echo h(public_url('about', $basePath)); ?>"<?php echo nav_attr('about', $activeKey); ?>>About</a>
+                <a href="<?php echo h(public_url('faq', $basePath)); ?>"<?php echo nav_attr('faq', $activeKey); ?>>FAQ</a>
+                <a href="<?php echo h(public_url('contact', $basePath)); ?>"<?php echo nav_attr('contact', $activeKey); ?>>Contact</a>
             </nav>
 
             <div class="pub-actions">

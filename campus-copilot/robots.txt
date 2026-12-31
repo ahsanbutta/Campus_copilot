@@ -4,10 +4,16 @@ Allow: /features
 Allow: /about
 Allow: /faq
 Allow: /contact
+Allow: /articles
+Disallow: /admin
 Disallow: /admin/
+Disallow: /admin.php
 Disallow: /api/
 Disallow: /cron/
 Disallow: /includes/
+Disallow: /scheduler
+Disallow: /db-init
+Disallow: /db-migrate
 Disallow: /login.php
 Disallow: /register.php
 Disallow: /logout.php
@@ -17,6 +23,8 @@ Disallow: /assignment_helper.php
 Disallow: /timetable.php
 Disallow: /attendance.php
 Disallow: /assignments.php
+Disallow: /import.php
+Disallow: /email_import.php
 Disallow: /notifications.php
 Disallow: /automation.php
 Disallow: /cms.php
@@ -27,4 +35,4 @@ Disallow: /profile.php
 Disallow: /tools.php
 Disallow: /export_calendar.php
 
-Sitemap: /sitemap.xml
+Sitemap: https://campuscopilot-alpha.vercel.app/sitemap.xml

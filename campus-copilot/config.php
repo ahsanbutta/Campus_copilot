@@ -81,22 +81,33 @@ define('SMTP_PASS', env_val('SMTP_PASS', ''));
 define('MAIL_FROM_EMAIL', env_val('MAIL_FROM_EMAIL', 'noreply@campus-copilot.local'));
 define('MAIL_FROM_NAME', env_val('MAIL_FROM_NAME', 'Campus Copilot — Minhaj University Lahore'));
 
-// Server-side-only API secrets (loaded from external .env)
+// Server-side-only API secrets (loaded from external .env or host env vars)
 define('OPENAI_API_KEY', env_val('OPENAI_API_KEY', ''));
-define('WHATSAPP_TOKEN', env_val('WHATSAPP_TOKEN', ''));
-define('WHATSAPP_PHONE_ID', env_val('WHATSAPP_PHONE_ID', ''));
+define('AI_API_KEY', env_val('AI_API_KEY', OPENAI_API_KEY));
+define('AI_MODEL', env_val('AI_MODEL', 'gpt-4o-mini'));
+define('AI_BASE_URL', rtrim(env_val('AI_BASE_URL', 'https://api.openai.com/v1'), '/'));
+
+define('WHATSAPP_TOKEN', env_val('WHATSAPP_API_TOKEN', env_val('WHATSAPP_TOKEN', '')));
+define('WHATSAPP_PHONE_ID', env_val('WHATSAPP_PHONE_NUMBER_ID', env_val('WHATSAPP_PHONE_ID', '')));
 define('WHATSAPP_VERIFY_TOKEN', env_val('WHATSAPP_VERIFY_TOKEN', ''));
 define('WHATSAPP_APP_SECRET', env_val('WHATSAPP_APP_SECRET', ''));
 define('WHATSAPP_TEMPLATE_LECTURE', env_val('WHATSAPP_TEMPLATE_LECTURE', 'campus_lecture_reminder'));
 define('WHATSAPP_TEMPLATE_ALERT', env_val('WHATSAPP_TEMPLATE_ALERT', 'campus_general_alert'));
 
+define('ADMIN_SETUP_TOKEN', env_val('ADMIN_SETUP_TOKEN', ''));
+define('VAPID_PUBLIC_KEY', env_val('VAPID_PUBLIC_KEY', ''));
+define('VAPID_PRIVATE_KEY', env_val('VAPID_PRIVATE_KEY', ''));
+define('VAPID_SUBJECT', env_val('VAPID_SUBJECT', 'mailto:' . MAIL_FROM_EMAIL));
+define('GOOGLE_SITE_VERIFICATION', env_val('GOOGLE_SITE_VERIFICATION', ''));
+
 define('SITE_TITLE', 'Campus Copilot — Minhaj University Lahore');
-define('SITE_URL', rtrim(env_val('SITE_URL', ''), '/'));
+define('APP_URL', rtrim(env_val('APP_URL', env_val('SITE_URL', '')), '/'));
+define('SITE_URL', APP_URL);
 
 function site_base_url($basePath = '')
 {
-    if (SITE_URL !== '') {
-        return SITE_URL;
+    if (APP_URL !== '') {
+        return APP_URL;
     }
     $forwardedProto = strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
     $scheme = ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || $forwardedProto === 'https') ? 'https' : 'http';
@@ -106,6 +117,15 @@ function site_base_url($basePath = '')
         $scriptDir = rtrim(str_replace('\\', '/', dirname($scriptDir)), '/');
     }
     return $scheme . '://' . $host . ($scriptDir !== '' ? $scriptDir : '');
+}
+
+function public_url($slug = '', $basePath = '')
+{
+    $slug = ltrim((string) $slug, '/');
+    if ($slug === '' || $slug === 'index.php') {
+        return $basePath === '' ? './' : $basePath;
+    }
+    return $basePath . $slug;
 }
 
 require_once __DIR__ . '/includes/security.php';
