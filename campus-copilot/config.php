@@ -1,0 +1,127 @@
+<?php
+// ============================================================
+// Campus Copilot — config.php
+// Loads secrets from a .env file OUTSIDE the public webroot
+// (e.g., ../.env or C:\xampp\campus-copilot.env) so API keys
+// and SMTP credentials are never exposed in public PHP files.
+// ============================================================
+date_default_timezone_set('Asia/Karachi');
+
+if (!function_exists('load_portal_env')) {
+    function load_portal_env()
+    {
+        static $loaded = false;
+        if ($loaded) return;
+        $loaded = true;
+
+        $candidates = [
+            dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env',
+            dirname(__DIR__) . DIRECTORY_SEPARATOR . 'campus-copilot.env',
+            dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'campus-copilot.env',
+        ];
+        foreach ($candidates as $path) {
+            if (is_file($path) && is_readable($path)) {
+                $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+                if (!is_array($lines)) continue;
+                foreach ($lines as $line) {
+                    $line = trim($line);
+                    if ($line === '' || $line[0] === '#' || strpos($line, '=') === false) continue;
+                    [$k, $v] = explode('=', $line, 2);
+                    $k = trim($k);
+                    $v = trim($v);
+                    if (strlen($v) >= 2 && (($v[0] === '"' && substr($v, -1) === '"') || ($v[0] === "'" && substr($v, -1) === "'"))) {
+                        $v = substr($v, 1, -1);
+                    }
+                    if ($k !== '' && getenv($k) === false) {
+                        putenv("{$k}={$v}");
+                        $_ENV[$k] = $v;
+                    }
+                }
+                break;
+            }
+        }
+    }
+}
+
+if (!function_exists('env_val')) {
+    function env_val($key, $default = '')
+    {
+        $val = getenv($key);
+        if ($val === false || $val === '') {
+            return $default;
+        }
+        return $val;
+    }
+}
+
+load_portal_env();
+
+define('DB_HOST', env_val('DB_HOST', 'localhost'));
+define('DB_NAME', env_val('DB_NAME', 'campus_copilot'));
+define('DB_USER', env_val('DB_USER', 'root'));
+define('DB_PASS', env_val('DB_PASS', ''));
+define('DB_CHARSET', 'utf8mb4');
+
+// SMTP settings (loaded from external .env — never hardcode secrets here)
+define('SMTP_HOST', env_val('SMTP_HOST', ''));
+define('SMTP_PORT', (int) env_val('SMTP_PORT', '587'));
+define('SMTP_SECURE', env_val('SMTP_SECURE', 'tls'));
+define('SMTP_USER', env_val('SMTP_USER', ''));
+define('SMTP_PASS', env_val('SMTP_PASS', ''));
+define('MAIL_FROM_EMAIL', env_val('MAIL_FROM_EMAIL', 'noreply@campus-copilot.local'));
+define('MAIL_FROM_NAME', env_val('MAIL_FROM_NAME', 'Campus Copilot — Minhaj University Lahore'));
+
+// Server-side-only API secrets (loaded from external .env)
+define('OPENAI_API_KEY', env_val('OPENAI_API_KEY', ''));
+define('WHATSAPP_TOKEN', env_val('WHATSAPP_TOKEN', ''));
+define('WHATSAPP_PHONE_ID', env_val('WHATSAPP_PHONE_ID', ''));
+define('WHATSAPP_VERIFY_TOKEN', env_val('WHATSAPP_VERIFY_TOKEN', ''));
+define('WHATSAPP_APP_SECRET', env_val('WHATSAPP_APP_SECRET', ''));
+define('WHATSAPP_TEMPLATE_LECTURE', env_val('WHATSAPP_TEMPLATE_LECTURE', 'campus_lecture_reminder'));
+define('WHATSAPP_TEMPLATE_ALERT', env_val('WHATSAPP_TEMPLATE_ALERT', 'campus_general_alert'));
+
+define('SITE_TITLE', 'Campus Copilot — Minhaj University Lahore');
+define('SITE_URL', rtrim(env_val('SITE_URL', ''), '/'));
+
+function site_base_url($basePath = '')
+{
+    if (SITE_URL !== '') {
+        return SITE_URL;
+    }
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $scriptDir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
+    if ($basePath === '../') {
+        $scriptDir = rtrim(str_replace('\\', '/', dirname($scriptDir)), '/');
+    }
+    return $scheme . '://' . $host . ($scriptDir !== '' ? $scriptDir : '');
+}
+
+require_once __DIR__ . '/includes/security.php';
+apply_security_headers();
+
+/**
+ * Singleton PDO connection.
+ */
+function db()
+{
+    static $pdo = null;
+    if ($pdo === null) {
+        $dsn = 'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=' . DB_CHARSET;
+        $pdo = new PDO($dsn, DB_USER, DB_PASS, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+        // Keep MySQL NOW()/CURDATE() synchronized with PHP Asia/Karachi (+05:00)
+        $pdo->exec("SET time_zone = '+05:00'");
+    }
+    return $pdo;
+}
+
+/**
+ * HTML output escaping helper.
+ */
+function h($s)
+{
+    return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
+}

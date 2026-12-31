@@ -1,0 +1,25 @@
+{
+  "name": "Campus Copilot — Minhaj University Lahore",
+  "short_name": "Campus Copilot",
+  "description": "Student portal for Minhaj University Lahore with private timetables, 75% attendance tracking, smart reminders, and bilingual AI chat.",
+  "start_url": "./dashboard.php",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f2942",
+  "theme_color": "#0f2942",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

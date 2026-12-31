@@ -1,0 +1,14 @@
+# Secrets & local environment files (NEVER commit)
+.env
+*.env
+!.env.example
+
+# Local backups & logs
+backups/
+*.log
+
+# Dependencies & OS junk
+vendor/
+node_modules/
+.DS_Store
+Thumbs.db
