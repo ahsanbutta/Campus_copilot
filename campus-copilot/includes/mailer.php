@@ -105,11 +105,11 @@ function sendViaNativeSmtp($toEmail, $toName, $subject, $bodyText)
     $host = SMTP_HOST;
     $port = (int) SMTP_PORT;
     $prefix = (SMTP_SECURE === 'ssl') ? 'ssl://' : '';
-    $fp = @stream_socket_client($prefix . $host . ':' . $port, $errno, $errstr, 10);
+    $fp = @stream_socket_client($prefix . $host . ':' . $port, $errno, $errstr, 8);
     if (!$fp) {
         return ['ok' => false, 'error' => "SMTP connect failed ({$errno}): {$errstr}"];
     }
-    stream_set_timeout($fp, 10);
+    stream_set_timeout($fp, 8);
 
     $read = function () use ($fp) {
         $resp = '';

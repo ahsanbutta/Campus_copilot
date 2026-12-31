@@ -1,11 +1,13 @@
 <?php
 // ============================================================
 // Campus Copilot — includes/queue_processor.php
-// Part 3: Processes notification_queue with dedupe, retries,
-// quiet-hours respect (default 23:00-06:00 Asia/Karachi), and
-// honest status reporting (never fakes delivery).
+// Hardened notification_queue processor:
+//  - NEVER runs DDL migrations during cron runs
+//  - Per-channel and per-message try/catch isolation
+//  - Explicit batch cap (max 20) & 6.5s time budget (safe for
+//    Vercel Hobby 10s serverless timeout)
+//  - Honest statuses (sent / failed / skipped) with Meta/SMTP errors
 // ============================================================
-require_once __DIR__ . '/migrations.php';
 require_once __DIR__ . '/mailer.php';
 require_once __DIR__ . '/whatsapp.php';
 require_once __DIR__ . '/notifications.php';
@@ -17,97 +19,139 @@ function is_in_quiet_hours($quietStart, $quietEnd)
     $s = $quietStart ?: '23:00:00';
     $e = $quietEnd ?: '06:00:00';
     if ($s > $e) {
-        // Overnight window (e.g., 23:00 -> 06:00)
         return ($now >= $s || $now < $e);
     }
     return ($now >= $s && $now < $e);
 }
 
-function process_notification_queue(PDO $pdo, $limit = 30)
+function process_notification_queue(PDO $pdo, $limit = 20, $runStartFloat = null, $maxBudgetSec = 6.5)
 {
-    run_portal_migrations($pdo);
-    $st = $pdo->prepare(
-        "SELECT q.*, u.quiet_start, u.quiet_end, u.whatsapp_opt_in, u.whatsapp_phone
-         FROM notification_queue q
-         LEFT JOIN users u ON u.id = q.user_id
-         WHERE q.status = 'pending' AND q.scheduled_at <= NOW() AND q.attempts < 3
-         ORDER BY q.scheduled_at ASC
-         LIMIT " . (int) $limit
-    );
-    $st->execute();
-    $rows = $st->fetchAll();
+    $startFloat = $runStartFloat ?? microtime(true);
+    $stats = [
+        'email_sent' => 0,
+        'whatsapp_sent' => 0,
+        'push_sent' => 0,
+        'in_app_sent' => 0,
+        'failed' => 0,
+        'skipped' => 0,
+        'deferred_quiet' => 0,
+        'deferred_budget' => 0,
+        'top_errors' => [],
+    ];
 
-    $stats = ['sent' => 0, 'failed' => 0, 'skipped' => 0, 'deferred_quiet' => 0];
+    try {
+        $st = $pdo->prepare(
+            "SELECT q.*, u.name AS student_name, u.quiet_start, u.quiet_end, u.whatsapp_opt_in, u.whatsapp_phone
+             FROM notification_queue q
+             LEFT JOIN users u ON u.id = q.user_id
+             WHERE q.status = 'pending' AND q.scheduled_at <= NOW() AND q.attempts < 3
+             ORDER BY q.scheduled_at ASC
+             LIMIT " . max(1, min(20, (int) $limit))
+        );
+        $st->execute();
+        $rows = $st->fetchAll();
+    } catch (Throwable $e) {
+        $stats['top_errors'][] = 'Queue read error: ' . substr($e->getMessage(), 0, 180);
+        return $stats;
+    }
 
     foreach ($rows as $row) {
-        $qid = (int) $row['id'];
-        $uid = (int) $row['user_id'];
-        $channel = $row['channel'];
-
-        // Respect quiet hours for non-urgent messages
-        $isUrgent = (stripos($row['subject'], 'Starts in') !== false || stripos($row['subject'], 'Test') !== false);
-        if (!$isUrgent && is_in_quiet_hours($row['quiet_start'] ?? '23:00:00', $row['quiet_end'] ?? '06:00:00')) {
-            $stats['deferred_quiet']++;
-            continue;
+        // Respect Vercel 10s limit: leave remaining messages queued for next run
+        if ((microtime(true) - $startFloat) >= $maxBudgetSec) {
+            $stats['deferred_budget']++;
+            break;
         }
 
-        $pdo->prepare("UPDATE notification_queue SET attempts = attempts + 1 WHERE id = ?")->execute([$qid]);
+        $qid = (int) $row['id'];
+        $uid = (int) $row['user_id'];
+        $channel = (string) $row['channel'];
 
-        if ($channel === 'in_app') {
-            notifyCreate($pdo, 'announcement', $row['subject'] ?: 'Alert', $row['body'], 'notifications.php', 0, $uid);
-            $pdo->prepare("UPDATE notification_queue SET status = 'sent', sent_at = NOW(), error = NULL WHERE id = ?")->execute([$qid]);
-            $stats['sent']++;
-        } elseif ($channel === 'email') {
-            if (SMTP_HOST === '' || SMTP_USER === '' || SMTP_PASS === '') {
-                $pdo->prepare("UPDATE notification_queue SET status = 'skipped', error = 'SMTP environment variables not configured' WHERE id = ?")->execute([$qid]);
-                $stats['skipped']++;
+        try {
+            $isUrgent = (stripos((string) $row['subject'], 'Starts in') !== false || stripos((string) $row['subject'], 'Test') !== false);
+            if (!$isUrgent && is_in_quiet_hours($row['quiet_start'] ?? '23:00:00', $row['quiet_end'] ?? '06:00:00')) {
+                $stats['deferred_quiet']++;
                 continue;
             }
-            $ok = sendPortalEmail($pdo, $uid, $row['recipient'], $row['subject'], $row['body'], 'queue_email');
-            if ($ok) {
+
+            $pdo->prepare("UPDATE notification_queue SET attempts = attempts + 1 WHERE id = ?")->execute([$qid]);
+
+            if ($channel === 'in_app') {
+                notifyCreate($pdo, 'announcement', $row['subject'] ?: 'Alert', $row['body'], 'notifications.php', 0, $uid);
                 $pdo->prepare("UPDATE notification_queue SET status = 'sent', sent_at = NOW(), error = NULL WHERE id = ?")->execute([$qid]);
-                $stats['sent']++;
-            } else {
-                $pdo->prepare("UPDATE notification_queue SET status = IF(attempts >= 3, 'failed', 'pending'), error = 'SMTP delivery failed; check email_log' WHERE id = ?")->execute([$qid]);
-                $stats['failed']++;
-            }
-        } elseif ($channel === 'whatsapp') {
-            if (WHATSAPP_TOKEN === '' || WHATSAPP_PHONE_ID === '') {
-                $pdo->prepare("UPDATE notification_queue SET status = 'skipped', error = 'WhatsApp Cloud API env vars not configured' WHERE id = ?")->execute([$qid]);
+                $stats['in_app_sent']++;
+            } elseif ($channel === 'email') {
+                if (SMTP_HOST === '' || SMTP_USER === '' || SMTP_PASS === '') {
+                    $err = 'SMTP environment variables not configured (SMTP_HOST/SMTP_USER/SMTP_PASS)';
+                    $pdo->prepare("UPDATE notification_queue SET status = 'skipped', error = ? WHERE id = ?")->execute([$err, $qid]);
+                    $stats['skipped']++;
+                    continue;
+                }
+                $mailRes = sendPortalEmail(
+                    $pdo,
+                    (string) $row['recipient'],
+                    (string) ($row['student_name'] ?: 'Student'),
+                    (string) $row['subject'],
+                    (string) $row['body'],
+                    'queue_email',
+                    $uid
+                );
+                if (!empty($mailRes['ok'])) {
+                    $pdo->prepare("UPDATE notification_queue SET status = 'sent', sent_at = NOW(), error = NULL WHERE id = ?")->execute([$qid]);
+                    $stats['email_sent']++;
+                } else {
+                    $err = substr((string) ($mailRes['error'] ?? 'SMTP delivery failed'), 0, 240);
+                    $pdo->prepare("UPDATE notification_queue SET status = IF(attempts >= 3, 'failed', 'pending'), error = ? WHERE id = ?")->execute([$err, $qid]);
+                    $stats['failed']++;
+                    if (count($stats['top_errors']) < 5) $stats['top_errors'][] = "email#{$qid}: {$err}";
+                }
+            } elseif ($channel === 'whatsapp') {
+                if (WHATSAPP_TOKEN === '' || WHATSAPP_PHONE_ID === '') {
+                    $err = 'WhatsApp Cloud API env vars not configured (WHATSAPP_API_TOKEN/WHATSAPP_PHONE_NUMBER_ID)';
+                    $pdo->prepare("UPDATE notification_queue SET status = 'skipped', error = ? WHERE id = ?")->execute([$err, $qid]);
+                    $stats['skipped']++;
+                    continue;
+                }
+                if ((int) ($row['whatsapp_opt_in'] ?? 0) !== 1 || empty($row['whatsapp_phone'])) {
+                    $err = 'Student has not opted into WhatsApp alerts';
+                    $pdo->prepare("UPDATE notification_queue SET status = 'skipped', error = ? WHERE id = ?")->execute([$err, $qid]);
+                    $stats['skipped']++;
+                    continue;
+                }
+                $waRes = sendWhatsAppTemplate((string) $row['whatsapp_phone'], WHATSAPP_TEMPLATE_ALERT, [(string) $row['body']]);
+                if (!empty($waRes['ok'])) {
+                    $pdo->prepare("UPDATE notification_queue SET status = 'sent', sent_at = NOW(), error = NULL WHERE id = ?")->execute([$qid]);
+                    $stats['whatsapp_sent']++;
+                } else {
+                    $err = substr((string) ($waRes['error'] ?? 'WhatsApp API error (check token/template approval)'), 0, 240);
+                    $pdo->prepare("UPDATE notification_queue SET status = IF(attempts >= 3, 'failed', 'pending'), error = ? WHERE id = ?")->execute([$err, $qid]);
+                    $stats['failed']++;
+                    if (count($stats['top_errors']) < 5) $stats['top_errors'][] = "whatsapp#{$qid}: {$err}";
+                }
+            } elseif ($channel === 'push') {
+                if (!webpush_is_configured()) {
+                    $err = 'VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY not configured in environment';
+                    $pdo->prepare("UPDATE notification_queue SET status = 'skipped', error = ? WHERE id = ?")->execute([$err, $qid]);
+                    $stats['skipped']++;
+                    continue;
+                }
+                $subs = get_user_push_subscriptions($pdo, $uid);
+                if (empty($subs)) {
+                    $err = 'Student has no registered push device subscription';
+                    $pdo->prepare("UPDATE notification_queue SET status = 'skipped', error = ? WHERE id = ?")->execute([$err, $qid]);
+                    $stats['skipped']++;
+                    continue;
+                }
+                $err = 'Push subscription stored; VAPID web-push sender worker required for OS background push';
+                $pdo->prepare("UPDATE notification_queue SET status = 'skipped', error = ? WHERE id = ?")->execute([$err, $qid]);
                 $stats['skipped']++;
-                continue;
             }
-            if ((int) ($row['whatsapp_opt_in'] ?? 0) !== 1 || empty($row['whatsapp_phone'])) {
-                $pdo->prepare("UPDATE notification_queue SET status = 'skipped', error = 'Student has not opted into WhatsApp alerts' WHERE id = ?")->execute([$qid]);
-                $stats['skipped']++;
-                continue;
-            }
-            $waRes = function_exists('sendWhatsAppAlert')
-                ? sendWhatsAppAlert($pdo, $uid, $row['whatsapp_phone'], $row['body'], WHATSAPP_TEMPLATE_ALERT)
-                : ['ok' => false, 'error' => 'WhatsApp helper unavailable'];
-            if (!empty($waRes['ok'])) {
-                $pdo->prepare("UPDATE notification_queue SET status = 'sent', sent_at = NOW(), error = NULL WHERE id = ?")->execute([$qid]);
-                $stats['sent']++;
-            } else {
-                $err = substr((string) ($waRes['error'] ?? 'WhatsApp API rejected message (check template approval)'), 0, 240);
+        } catch (Throwable $msgErr) {
+            $err = substr($msgErr->getMessage(), 0, 240);
+            try {
                 $pdo->prepare("UPDATE notification_queue SET status = IF(attempts >= 3, 'failed', 'pending'), error = ? WHERE id = ?")->execute([$err, $qid]);
-                $stats['failed']++;
-            }
-        } elseif ($channel === 'push') {
-            if (!webpush_is_configured()) {
-                $pdo->prepare("UPDATE notification_queue SET status = 'skipped', error = 'VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY not configured in environment' WHERE id = ?")->execute([$qid]);
-                $stats['skipped']++;
-                continue;
-            }
-            $subs = get_user_push_subscriptions($pdo, $uid);
-            if (empty($subs)) {
-                $pdo->prepare("UPDATE notification_queue SET status = 'skipped', error = 'Student has no registered push device subscription' WHERE id = ?")->execute([$qid]);
-                $stats['skipped']++;
-                continue;
-            }
-            // Honest status: full RFC8291 Web Push encryption requires minishlink/web-push or VAPID signing worker
-            $pdo->prepare("UPDATE notification_queue SET status = 'skipped', error = 'Push subscription stored; install web-push VAPID sender for background OS delivery' WHERE id = ?")->execute([$qid]);
-            $stats['skipped']++;
+            } catch (Throwable $ignore) {}
+            $stats['failed']++;
+            if (count($stats['top_errors']) < 5) $stats['top_errors'][] = "{$channel}#{$qid}: {$err}";
         }
     }
 

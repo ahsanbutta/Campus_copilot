@@ -17,7 +17,7 @@ $secret = CRON_SECRET;
 $provided = (string) ($_GET['key'] ?? $_SERVER['HTTP_X_CRON_KEY'] ?? '');
 
 if ($secret === '' || $provided === '' || !hash_equals($secret, $provided)) {
-    http_response_code(403);
+    http_response_code(401);
     echo json_encode(['ok' => false, 'error' => 'Unauthorized: invalid or missing CRON_SECRET']);
     exit;
 }
@@ -171,17 +171,122 @@ try {
         exit;
     }
 
-    $results = runDueAutomationJobs($pdo);
-    require_once __DIR__ . '/../includes/queue_processor.php';
-    $queueStats = process_notification_queue($pdo, 30);
+    $runStart = microtime(true);
+    $startedAt = date('Y-m-d H:i:s');
+
+    // Environment presence check (names only — NEVER expose secret values)
+    $envNames = [
+        'DB_HOST' => DB_HOST !== '' && DB_HOST !== 'localhost',
+        'DB_NAME' => DB_NAME !== '',
+        'DB_USER' => DB_USER !== '',
+        'DB_PASS' => DB_PASS !== '',
+        'APP_URL' => APP_URL !== '',
+        'CRON_SECRET' => CRON_SECRET !== '',
+        'SMTP_HOST' => SMTP_HOST !== '',
+        'SMTP_PORT' => SMTP_PORT > 0,
+        'SMTP_SECURE' => SMTP_SECURE !== '',
+        'SMTP_USER' => SMTP_USER !== '',
+        'SMTP_PASS' => SMTP_PASS !== '',
+        'MAIL_FROM_EMAIL' => MAIL_FROM_EMAIL !== '',
+        'WHATSAPP_API_TOKEN' => WHATSAPP_TOKEN !== '',
+        'WHATSAPP_PHONE_NUMBER_ID' => WHATSAPP_PHONE_ID !== '',
+        'VAPID_PUBLIC_KEY' => VAPID_PUBLIC_KEY !== '',
+    ];
+    $missingEnv = array_keys(array_filter($envNames, fn($v) => !$v));
+
+    $results = [];
+    $topErrors = [];
+    $emailSent = 0;
+    $waSent = 0;
+    $inAppSent = 0;
+    $failed = 0;
+
+    // 1. Run scheduled automation jobs (isolated per-job)
+    try {
+        $results = runDueAutomationJobs($pdo);
+        foreach ($results as $r) {
+            $emailSent += (int) ($r['emails_sent'] ?? 0);
+            $waSent += (int) ($r['whatsapp_sent'] ?? 0);
+            $inAppSent += (int) ($r['notifications'] ?? 0);
+            $failed += (int) ($r['emails_failed'] ?? 0);
+            if (!empty($r['error'])) {
+                $topErrors[] = ($r['job'] ?? 'job') . ': ' . substr((string) $r['error'], 0, 180);
+            }
+        }
+    } catch (Throwable $jobErr) {
+        $failed++;
+        $topErrors[] = 'jobs: ' . substr($jobErr->getMessage(), 0, 180);
+    }
+
+    // 2. Process notification_queue (isolated per-channel & per-message, max 20, 6.5s budget)
+    $queueStats = ['email_sent' => 0, 'whatsapp_sent' => 0, 'push_sent' => 0, 'in_app_sent' => 0, 'failed' => 0, 'skipped' => 0, 'top_errors' => []];
+    try {
+        require_once __DIR__ . '/../includes/queue_processor.php';
+        $queueStats = process_notification_queue($pdo, 20, $runStart, 6.5);
+        $emailSent += (int) ($queueStats['email_sent'] ?? 0);
+        $waSent += (int) ($queueStats['whatsapp_sent'] ?? 0);
+        $inAppSent += (int) ($queueStats['in_app_sent'] ?? 0);
+        $failed += (int) ($queueStats['failed'] ?? 0);
+        foreach (($queueStats['top_errors'] ?? []) as $qe) {
+            if (count($topErrors) < 8) $topErrors[] = $qe;
+        }
+    } catch (Throwable $qErr) {
+        $failed++;
+        $topErrors[] = 'queue: ' . substr($qErr->getMessage(), 0, 180);
+    }
+
+    $durationMs = (int) round((microtime(true) - $runStart) * 1000);
+    $pushSent = (int) ($queueStats['push_sent'] ?? 0);
+    $skipped = (int) ($queueStats['skipped'] ?? 0);
+
+    // 3. Log run summary into automation_logs (non-fatal)
+    try {
+        $pdo->prepare(
+            "INSERT INTO automation_logs
+             (started_at, duration_ms, jobs_ran, created_count, email_sent, whatsapp_sent, push_sent, in_app_sent, failed_count, skipped_count, top_errors, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        )->execute([
+            $startedAt,
+            $durationMs,
+            count($results),
+            $inAppSent,
+            $emailSent,
+            $waSent,
+            $pushSent,
+            $inAppSent,
+            $failed,
+            $skipped,
+            $topErrors ? implode(' | ', $topErrors) : null,
+            $failed > 0 ? 'partial' : 'ok',
+        ]);
+    } catch (Throwable $logErr) {
+        // Never fail the endpoint if automation_logs table isn't created yet
+    }
+
+    http_response_code(200);
     echo json_encode([
         'ok' => true,
-        'timestamp' => date('Y-m-d H:i:s'),
+        'timestamp' => $startedAt,
+        'timezone' => 'Asia/Karachi',
+        'duration_ms' => $durationMs,
         'jobs_ran' => count($results),
-        'queue_processed' => $queueStats,
+        'created' => $inAppSent,
+        'email_sent' => $emailSent,
+        'whatsapp_sent' => $waSent,
+        'push_sent' => $pushSent,
+        'in_app_sent' => $inAppSent,
+        'failed' => $failed,
+        'skipped' => $skipped,
+        'missing_env_vars' => $missingEnv,
+        'top_errors' => $topErrors,
         'results' => $results,
     ]);
 } catch (Throwable $e) {
-    http_response_code(500);
-    echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+    // Only fatal DB-bootstrap failure reaches here — still return structured JSON
+    http_response_code(200);
+    echo json_encode([
+        'ok' => false,
+        'timestamp' => date('Y-m-d H:i:s'),
+        'error' => substr($e->getMessage(), 0, 240),
+    ]);
 }

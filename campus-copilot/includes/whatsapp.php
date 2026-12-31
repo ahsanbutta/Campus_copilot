@@ -70,7 +70,8 @@ function sendWhatsAppTemplate($toPhoneE164, $templateName, $bodyParams = [])
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 12,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 8,
         CURLOPT_HTTPHEADER => [
             'Authorization: Bearer ' . WHATSAPP_TOKEN,
             'Content-Type: application/json',
@@ -89,8 +90,9 @@ function sendWhatsAppTemplate($toPhoneE164, $templateName, $bodyParams = [])
         return ['ok' => true, 'status' => 'sent', 'error' => ''];
     }
     $decoded = json_decode($rawResp, true);
-    $apiErr = $decoded['error']['message'] ?? ("HTTP {$httpCode}");
-    return ['ok' => false, 'status' => 'failed', 'error' => 'WhatsApp API error: ' . $apiErr];
+    $apiCode = $decoded['error']['code'] ?? $httpCode;
+    $apiMsg = $decoded['error']['message'] ?? ("HTTP {$httpCode}");
+    return ['ok' => false, 'status' => 'failed', 'error' => "WhatsApp API error (code {$apiCode}): {$apiMsg}"];
 }
 
 /**
@@ -121,7 +123,8 @@ function sendWhatsAppText($toPhoneE164, $textBody)
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 12,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 8,
         CURLOPT_HTTPHEADER => [
             'Authorization: Bearer ' . WHATSAPP_TOKEN,
             'Content-Type: application/json',
@@ -140,6 +143,7 @@ function sendWhatsAppText($toPhoneE164, $textBody)
         return ['ok' => true, 'status' => 'sent', 'error' => ''];
     }
     $decoded = json_decode($rawResp, true);
-    $apiErr = $decoded['error']['message'] ?? ("HTTP {$httpCode}");
-    return ['ok' => false, 'status' => 'failed', 'error' => 'WhatsApp API error: ' . $apiErr];
+    $apiCode = $decoded['error']['code'] ?? $httpCode;
+    $apiMsg = $decoded['error']['message'] ?? ("HTTP {$httpCode}");
+    return ['ok' => false, 'status' => 'failed', 'error' => "WhatsApp API error (code {$apiCode}): {$apiMsg}"];
 }

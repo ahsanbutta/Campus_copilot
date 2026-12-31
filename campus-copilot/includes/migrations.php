@@ -222,6 +222,24 @@ function run_portal_migrations(PDO $pdo)
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE KEY uq_push_user_ep (user_id, endpoint(191))
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS automation_logs (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        started_at DATETIME NOT NULL,
+        duration_ms INT UNSIGNED NOT NULL DEFAULT 0,
+        jobs_ran INT UNSIGNED NOT NULL DEFAULT 0,
+        created_count INT UNSIGNED NOT NULL DEFAULT 0,
+        email_sent INT UNSIGNED NOT NULL DEFAULT 0,
+        whatsapp_sent INT UNSIGNED NOT NULL DEFAULT 0,
+        push_sent INT UNSIGNED NOT NULL DEFAULT 0,
+        in_app_sent INT UNSIGNED NOT NULL DEFAULT 0,
+        failed_count INT UNSIGNED NOT NULL DEFAULT 0,
+        skipped_count INT UNSIGNED NOT NULL DEFAULT 0,
+        top_errors TEXT NULL,
+        status VARCHAR(30) NOT NULL DEFAULT 'ok',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_autolog_time (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $applied[] = 'notification_queue_and_push';
 
     // 8. Part 4: SEO Articles / Student Guides
