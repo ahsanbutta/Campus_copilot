@@ -1,0 +1,59 @@
+<?php
+// ============================================================
+// Campus Copilot — api/cron_trigger.php
+// Secret-protected HTTP scheduler endpoint for free external
+// cron services (e.g., cron-job.org) when hosted on Vercel.
+//
+// Usage:
+//   GET /api/cron_trigger.php?key=<CRON_SECRET>
+//   GET /api/cron_trigger.php?key=<CRON_SECRET>&init=1  (one-time DB import)
+// ============================================================
+require_once __DIR__ . '/../includes/automation.php';
+
+header('Content-Type: application/json; charset=utf-8');
+header('X-Robots-Tag: noindex, nofollow');
+
+$secret = CRON_SECRET;
+$provided = (string) ($_GET['key'] ?? $_SERVER['HTTP_X_CRON_KEY'] ?? '');
+
+if ($secret === '' || $provided === '' || !hash_equals($secret, $provided)) {
+    http_response_code(403);
+    echo json_encode(['ok' => false, 'error' => 'Unauthorized: invalid or missing CRON_SECRET']);
+    exit;
+}
+
+try {
+    $pdo = db();
+
+    // Optional one-time database schema bootstrap (?init=1)
+    if (isset($_GET['init']) && $_GET['init'] === '1') {
+        $exists = $pdo->query("SHOW TABLES LIKE 'users'")->fetchColumn();
+        if ($exists) {
+            echo json_encode(['ok' => true, 'init' => 'already_initialized']);
+            exit;
+        }
+        $sqlFile = dirname(__DIR__) . '/database.sql';
+        if (!is_file($sqlFile)) {
+            http_response_code(500);
+            echo json_encode(['ok' => false, 'error' => 'database.sql not found']);
+            exit;
+        }
+        $sql = file_get_contents($sqlFile);
+        $sql = preg_replace('/^\s*CREATE\s+DATABASE\b[^;]*;\s*/im', '', $sql);
+        $sql = preg_replace('/^\s*USE\s+[^;]*;\s*/im', '', $sql);
+        $pdo->exec($sql);
+        echo json_encode(['ok' => true, 'init' => 'imported_database_sql']);
+        exit;
+    }
+
+    $results = runDueAutomationJobs($pdo);
+    echo json_encode([
+        'ok' => true,
+        'timestamp' => date('Y-m-d H:i:s'),
+        'jobs_ran' => count($results),
+        'results' => $results,
+    ]);
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+}

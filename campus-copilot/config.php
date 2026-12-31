@@ -66,6 +66,8 @@ define('DB_NAME', env_val('DB_NAME', env_val('MYSQLDATABASE', is_array($__parsed
 define('DB_USER', env_val('DB_USER', env_val('MYSQLUSER', is_array($__parsedUrl) && isset($__parsedUrl['user']) ? rawurldecode($__parsedUrl['user']) : 'root')));
 define('DB_PASS', env_val('DB_PASS', env_val('MYSQLPASSWORD', is_array($__parsedUrl) && isset($__parsedUrl['pass']) ? rawurldecode($__parsedUrl['pass']) : '')));
 define('DB_CHARSET', 'utf8mb4');
+define('DB_SSL', env_val('DB_SSL', DB_PORT === 4000 ? '1' : '0') === '1');
+define('CRON_SECRET', env_val('CRON_SECRET', ''));
 
 // SMTP settings (loaded from external .env — never hardcode secrets here)
 define('SMTP_HOST', env_val('SMTP_HOST', ''));
@@ -114,10 +116,18 @@ function db()
     static $pdo = null;
     if ($pdo === null) {
         $dsn = 'mysql:host=' . DB_HOST . ';port=' . DB_PORT . ';dbname=' . DB_NAME . ';charset=' . DB_CHARSET;
-        $pdo = new PDO($dsn, DB_USER, DB_PASS, [
+        $options = [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        ]);
+        ];
+        if (DB_SSL && defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')) {
+            $caPath = env_val('DB_SSL_CA', '/etc/ssl/certs/ca-certificates.crt');
+            if ($caPath !== '' && is_file($caPath) && defined('PDO::MYSQL_ATTR_SSL_CA')) {
+                $options[PDO::MYSQL_ATTR_SSL_CA] = $caPath;
+            }
+            $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
+        }
+        $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
         // Keep MySQL NOW()/CURDATE() synchronized with PHP Asia/Karachi (+05:00)
         $pdo->exec("SET time_zone = '+05:00'");
     }

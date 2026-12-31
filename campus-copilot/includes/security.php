@@ -33,6 +33,10 @@ function start_secure_session()
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
+    if (is_file(__DIR__ . '/db_session.php')) {
+        require_once __DIR__ . '/db_session.php';
+        register_db_session_handler_if_needed();
+    }
     session_start();
 }
 
