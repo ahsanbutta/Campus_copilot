@@ -41,7 +41,7 @@ function process_notification_queue(PDO $pdo, $limit = 20, $runStartFloat = null
 
     try {
         $st = $pdo->prepare(
-            "SELECT q.*, u.name AS student_name, u.quiet_start, u.quiet_end, u.pref_whatsapp AS whatsapp_opt_in, u.whatsapp_phone
+            "SELECT q.*, u.name AS student_name, u.quiet_start, u.quiet_end, u.pref_whatsapp_optin AS whatsapp_opt_in, u.whatsapp_phone
              FROM notification_queue q
              LEFT JOIN users u ON u.id = q.user_id
              WHERE q.status = 'pending' AND q.scheduled_at <= NOW() AND q.attempts < 3
