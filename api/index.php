@@ -25,6 +25,14 @@ if (in_array($relPath, ['features', 'about', 'faq', 'contact'], true)) {
     $relPath .= '.php';
 }
 
+// Clean scheduler routes (avoids /api/*.php edge blocks on Vercel)
+if ($relPath === 'scheduler') {
+    $relPath = 'api/cron_trigger.php';
+} elseif ($relPath === 'db-init') {
+    $_GET['init'] = '1';
+    $relPath = 'api/cron_trigger.php';
+}
+
 // Block sensitive files and internal directories (mirrors .htaccess)
 if (
     preg_match('#^(includes|cron)(/|$)#i', $relPath) ||
