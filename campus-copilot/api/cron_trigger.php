@@ -23,20 +23,29 @@ if ($secret === '' || $provided === '' || !hash_equals($secret, $provided)) {
 }
 
 try {
-    $pdo = db();
-
     if (isset($_GET['diag']) && $_GET['diag'] === '1') {
-        $tables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
-        echo json_encode([
-            'ok' => true,
+        $diag = [
+            'ok' => false,
             'db_host' => DB_HOST,
             'db_port' => DB_PORT,
             'db_name' => DB_NAME,
+            'db_user' => DB_USER,
+            'db_pass_set' => DB_PASS !== '',
             'db_ssl' => DB_SSL,
-            'tables_count' => count($tables),
-        ]);
+        ];
+        try {
+            $pdo = db();
+            $tables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
+            $diag['ok'] = true;
+            $diag['tables_count'] = count($tables);
+        } catch (Throwable $dbErr) {
+            $diag['error'] = $dbErr->getMessage();
+        }
+        echo json_encode($diag);
         exit;
     }
+
+    $pdo = db();
 
     // Optional one-time database schema bootstrap (?init=1)
     if (isset($_GET['init']) && $_GET['init'] === '1') {
