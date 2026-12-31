@@ -6,11 +6,15 @@
 // ============================================================
 require_once __DIR__ . '/../config.php';
 
-// Lazy session start: avoid opening DB sessions & sending Set-Cookie on
-// anonymous public GET requests so Vercel Edge CDN can cache public pages.
+// Lazy session start: skip DB session ONLY on anonymous GET requests to cacheable
+// static/read-only public pages (so Vercel Edge CDN caches them). Always start
+// session BEFORE HTML output on auth/form pages (login, register, contact, admin, etc.)
+// so CSRF cookies are sent properly.
+$__scriptBase = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+$__cacheablePublic = in_array($__scriptBase, ['index.php', 'features.php', 'about.php', 'faq.php', 'articles.php', 'article.php', 'sitemap.php', 'robots.php'], true);
 if (
     php_sapi_name() !== 'cli' &&
-    (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' || !empty($_COOKIE[session_name()]))
+    (!$__cacheablePublic || ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' || !empty($_COOKIE[session_name()]))
 ) {
     start_secure_session();
 }
