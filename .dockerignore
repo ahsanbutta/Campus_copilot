@@ -1,0 +1,10 @@
+.git
+.gitignore
+backups/
+*.env
+.env
+*.log
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

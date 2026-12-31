@@ -56,10 +56,15 @@ if (!function_exists('env_val')) {
 
 load_portal_env();
 
-define('DB_HOST', env_val('DB_HOST', 'localhost'));
-define('DB_NAME', env_val('DB_NAME', 'campus_copilot'));
-define('DB_USER', env_val('DB_USER', 'root'));
-define('DB_PASS', env_val('DB_PASS', ''));
+// Support standard DB_* env vars, Railway MYSQL* env vars, or MYSQL_URL / DATABASE_URL
+$__dbUrl = env_val('MYSQL_URL', env_val('DATABASE_URL', ''));
+$__parsedUrl = ($__dbUrl !== '') ? parse_url($__dbUrl) : false;
+
+define('DB_HOST', env_val('DB_HOST', env_val('MYSQLHOST', is_array($__parsedUrl) && !empty($__parsedUrl['host']) ? $__parsedUrl['host'] : 'localhost')));
+define('DB_PORT', (int) env_val('DB_PORT', env_val('MYSQLPORT', is_array($__parsedUrl) && !empty($__parsedUrl['port']) ? (string) $__parsedUrl['port'] : '3306')));
+define('DB_NAME', env_val('DB_NAME', env_val('MYSQLDATABASE', is_array($__parsedUrl) && !empty($__parsedUrl['path']) ? ltrim($__parsedUrl['path'], '/') : 'campus_copilot')));
+define('DB_USER', env_val('DB_USER', env_val('MYSQLUSER', is_array($__parsedUrl) && isset($__parsedUrl['user']) ? rawurldecode($__parsedUrl['user']) : 'root')));
+define('DB_PASS', env_val('DB_PASS', env_val('MYSQLPASSWORD', is_array($__parsedUrl) && isset($__parsedUrl['pass']) ? rawurldecode($__parsedUrl['pass']) : '')));
 define('DB_CHARSET', 'utf8mb4');
 
 // SMTP settings (loaded from external .env — never hardcode secrets here)
@@ -88,7 +93,8 @@ function site_base_url($basePath = '')
     if (SITE_URL !== '') {
         return SITE_URL;
     }
-    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $forwardedProto = strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+    $scheme = ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || $forwardedProto === 'https') ? 'https' : 'http';
     $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
     $scriptDir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
     if ($basePath === '../') {
@@ -107,7 +113,7 @@ function db()
 {
     static $pdo = null;
     if ($pdo === null) {
-        $dsn = 'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=' . DB_CHARSET;
+        $dsn = 'mysql:host=' . DB_HOST . ';port=' . DB_PORT . ';dbname=' . DB_NAME . ';charset=' . DB_CHARSET;
         $pdo = new PDO($dsn, DB_USER, DB_PASS, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
