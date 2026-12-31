@@ -71,6 +71,17 @@ if ($headerUser && !empty($headerUser['name'])) {
 }
 $indexablePages = ['home', 'features', 'about', 'faq', 'contact', 'articles', 'article'];
 $isIndexable = ($layout === 'public') && in_array($activeKey, $indexablePages, true);
+// Enable Vercel Edge CDN caching on anonymous GET requests to public pages (excludes contact form with CSRF)
+if (
+    $isIndexable &&
+    $activeKey !== 'contact' &&
+    !$headerUser &&
+    ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' &&
+    session_status() !== PHP_SESSION_ACTIVE &&
+    !headers_sent()
+) {
+    header('Cache-Control: public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+}
 $robotsContent = $robotsMeta ?? ($isIndexable ? 'index, follow' : 'noindex, nofollow');
 $fullTitle = !empty($seoTitle) ? $seoTitle : (($pageTitle ?? 'Campus Copilot') . ' — ' . SITE_TITLE);
 $descContent = !empty($metaDescription) ? $metaDescription : 'Campus Copilot is an independent student project for Minhaj University Lahore students to manage timetables, 75% attendance, deadlines, and smart reminders.';

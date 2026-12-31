@@ -35,7 +35,7 @@ $user = current_user();
             <div class="hero-cta">
                 <?php if ($user): ?>
                     <a href="<?php echo is_admin() ? 'admin.php' : 'dashboard.php'; ?>" class="btn btn-lg">Open <?php echo is_admin() ? 'Admin Panel' : 'Dashboard'; ?> &rarr;</a>
-                    <a href="features.php" class="btn secondary btn-lg">Explore Features</a>
+                    <a href="<?php echo h(public_url('features', $basePath)); ?>" class="btn secondary btn-lg">Explore Features</a>
                 <?php else: ?>
                     <a href="register.php" class="btn btn-lg">Create Free Account</a>
                     <a href="login.php" class="btn secondary btn-lg">Student Sign In</a>
@@ -46,7 +46,7 @@ $user = current_user();
         <aside class="hero-preview" aria-label="Student Dashboard Preview">
             <div class="preview-bar">
                 <span class="preview-dots" aria-hidden="true"><span></span><span></span><span></span></span>
-                <span>Student Dashboard · Preview</span>
+                <span>Student Dashboard · Sample Preview</span>
             </div>
             <div class="preview-body">
                 <div class="preview-kpis">
@@ -63,8 +63,8 @@ $user = current_user();
                         <strong>2 Due Soon</strong>
                     </div>
                     <div class="preview-kpi">
-                        <small>Fee Challan</small>
-                        <strong>25 Dec 2026</strong>
+                        <small>Next Fee Due</small>
+                        <strong><?php echo h(date('d M Y', strtotime('+14 days'))); ?></strong>
                     </div>
                 </div>
                 <div class="preview-row">
@@ -157,7 +157,7 @@ $user = current_user();
                     Campus Copilot helps you polish grammar, structure, and formatting with a clear side-by-side comparison. We never ask for your CMS password and never submit anything automatically.
                 </p>
                 <div class="btn-row">
-                    <a href="features.php" class="btn secondary small">Explore All Features &rarr;</a>
+                    <a href="<?php echo h(public_url('features', $basePath)); ?>" class="btn secondary small">Explore All Features &rarr;</a>
                 </div>
             </div>
             <div>
@@ -187,7 +187,7 @@ $user = current_user();
             </article>
         </div>
         <div class="btn-row">
-            <a href="faq.php" class="btn secondary small">View All FAQs &rarr;</a>
+            <a href="<?php echo h(public_url('faq', $basePath)); ?>" class="btn secondary small">View All FAQs &rarr;</a>
         </div>
     </section>
 

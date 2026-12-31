@@ -6,7 +6,14 @@
 // ============================================================
 require_once __DIR__ . '/../config.php';
 
-start_secure_session();
+// Lazy session start: avoid opening DB sessions & sending Set-Cookie on
+// anonymous public GET requests so Vercel Edge CDN can cache public pages.
+if (
+    php_sapi_name() !== 'cli' &&
+    (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' || !empty($_COOKIE[session_name()]))
+) {
+    start_secure_session();
+}
 
 /** Client IP address (proxy-aware for Vercel / reverse proxies). */
 function client_ip()
@@ -22,6 +29,9 @@ function client_ip()
 /** Logged-in user (array with id, name, roll_no, email, role) or null. */
 function current_user()
 {
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        return null;
+    }
     return $_SESSION['student'] ?? null;
 }
 
@@ -49,6 +59,7 @@ function is_admin_or_cr()
 /** Require any logged-in user; otherwise redirect to login.php. */
 function require_login($basePath = '')
 {
+    start_secure_session();
     if (!current_user()) {
         header('Location: ' . $basePath . 'login.php');
         exit;
@@ -58,6 +69,7 @@ function require_login($basePath = '')
 /** Require an authenticated admin user; otherwise redirect to hidden admin/login.php. */
 function require_admin($basePath = '')
 {
+    start_secure_session();
     if (!is_admin()) {
         header('Location: ' . $basePath . 'admin/login.php');
         exit;
@@ -162,6 +174,7 @@ function log_admin_audit(PDO $pdo, $adminId, $email, $action, $details = '')
  */
 function login_user($pdo, $email, $password)
 {
+    start_secure_session();
     $stmt = $pdo->prepare("SELECT * FROM users WHERE email = ? LIMIT 1");
     $stmt->execute([trim((string) $email)]);
     $u = $stmt->fetch();

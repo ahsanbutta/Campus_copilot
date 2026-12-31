@@ -45,7 +45,7 @@ require_once __DIR__ . '/includes/header.php';
             <p class="subtitle">Answers to common questions about Campus Copilot, CMS submissions, fee challans, and student accounts.</p>
         </div>
         <div class="page-actions">
-            <a href="contact.php" class="btn secondary small">Contact Support</a>
+            <a href="<?php echo h(public_url('contact', $basePath)); ?>" class="btn secondary small">Contact Support</a>
         </div>
     </div>
 
@@ -71,7 +71,7 @@ require_once __DIR__ . '/includes/header.php';
             <p class="subtitle">Sign in to ask our 4-agent AI assistant, or send a message through the Contact page.</p>
         </div>
         <div class="btn-row">
-            <a href="contact.php" class="btn on-dark">Contact Us</a>
+            <a href="<?php echo h(public_url('contact', $basePath)); ?>" class="btn on-dark">Contact Us</a>
             <a href="login.php" class="btn on-dark-outline">Sign In</a>
         </div>
     </section>

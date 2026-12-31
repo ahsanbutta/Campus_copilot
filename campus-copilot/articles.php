@@ -3,7 +3,6 @@
 // Campus Copilot — articles.php (Public SEO Student Guides)
 // ============================================================
 require_once __DIR__ . '/config.php';
-require_once __DIR__ . '/includes/migrations.php';
 
 $articles = [];
 $categories = [];
@@ -11,7 +10,6 @@ $selectedCat = trim((string) ($_GET['category'] ?? ''));
 
 try {
     $pdo = db();
-    run_portal_migrations($pdo);
     $categories = $pdo->query("SELECT DISTINCT category FROM articles WHERE is_published = 1 ORDER BY category")->fetchAll(PDO::FETCH_COLUMN);
     if ($selectedCat !== '') {
         $st = $pdo->prepare("SELECT * FROM articles WHERE is_published = 1 AND category = ? ORDER BY created_at DESC");

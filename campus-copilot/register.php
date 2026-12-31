@@ -81,17 +81,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                 } else {
                     $up = $pdo->prepare("UPDATE users SET name = ?, roll_no = ?, program = ?, semester = ?, section_id = ?, password_hash = ? WHERE id = ?");
                     $up->execute([$name, $rollNo, $prog, $sem, $validSectionId, $hash, (int) $existing['id']]);
-                    session_regenerate_id(true);
-                    $_SESSION['student'] = [
-                        'id' => (int) $existing['id'],
-                        'name' => $name,
-                        'roll_no' => $rollNo,
-                        'email' => $email,
-                        'role' => 'student',
-                        'section_id' => $validSectionId,
-                    ];
-                    $_SESSION['last_activity'] = time();
-                    header('Location: dashboard.php');
+                    // Phase 1: No auto-login after registration; redirect to Sign In with confirmation
+                    header('Location: login.php?registered=1&email=' . urlencode($email));
                     exit;
                 }
             } else {
@@ -116,17 +107,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                     );
                 }
 
-                session_regenerate_id(true);
-                $_SESSION['student'] = [
-                    'id' => $newUid,
-                    'name' => $name,
-                    'roll_no' => $rollNo,
-                    'email' => $email,
-                    'role' => 'student',
-                    'section_id' => $validSectionId,
-                ];
-                $_SESSION['last_activity'] = time();
-                header('Location: dashboard.php');
+                // Phase 1: No auto-login after registration; redirect to Sign In with confirmation
+                header('Location: login.php?registered=1&email=' . urlencode($email));
                 exit;
             }
         } catch (PDOException $e) {

@@ -4,50 +4,50 @@
    Plain CSS · Zero inline styles · Mobile responsive
    ============================================================ */
 :root {
-    /* 60% Neutral Canvas */
-    --bg: #f6f8fb;
+    /* 60% Neutral Canvas (WCAG AA High-Contrast Light Mode) */
+    --bg: #f1f5f9;
     --surface: #ffffff;
-    --surface-subtle: #f8fafc;
+    --surface-subtle: #e9eff6;
 
     /* 30% Structural Navy & Slate */
     --navy-950: #0b1b2b;
     --navy-900: #0f2942;
     --navy-800: #173a5e;
-    --text: #162231;
-    --muted: #526071;
-    --border: #e2e8f0;
-    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --muted: #334155;
+    --border: #cbd5e1;
+    --border-strong: #94a3b8;
 
     /* 10% Brand Action & Semantic Status */
     --primary: #1d4ed8;
     --primary-hover: #1e40af;
-    --primary-soft: #eff6ff;
-    --primary-border: #bfdbfe;
+    --primary-soft: #e0edff;
+    --primary-border: #93c5fd;
 
-    --ok: #047857;
-    --ok-bg: #ecfdf5;
-    --ok-border: #a7f3d0;
+    --ok: #065f46;
+    --ok-bg: #d1fae5;
+    --ok-border: #6ee7b7;
 
-    --warn: #b45309;
-    --warn-bg: #fffbeb;
-    --warn-border: #fde68a;
+    --warn: #92400e;
+    --warn-bg: #fef3c7;
+    --warn-border: #fcd34d;
 
-    --danger: #b91c1c;
-    --danger-bg: #fef2f2;
-    --danger-border: #fecaca;
+    --danger: #991b1b;
+    --danger-bg: #fee2e2;
+    --danger-border: #fca5a5;
 
-    --sample-text: #4338ca;
-    --sample-bg: #eef2ff;
-    --sample-border: #c7d2fe;
+    --sample-text: #3730a3;
+    --sample-bg: #e0e7ff;
+    --sample-border: #a5b4fc;
 
     --radius: 12px;
     --radius-sm: 8px;
-    --shadow-sm: 0 1px 2px rgba(15, 41, 66, 0.05);
-    --shadow-md: 0 6px 20px rgba(15, 41, 66, 0.09);
+    --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08);
+    --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.12);
     --sidebar-w: 256px;
-    --chart-track: #e2e8f0;
-    --header-bg: rgba(255, 255, 255, 0.94);
-    --table-hover: #f8fbff;
+    --chart-track: #cbd5e1;
+    --header-bg: rgba(255, 255, 255, 0.98);
+    --table-hover: #f1f5f9;
 }
 
 [data-theme="dark"] {
@@ -2280,6 +2280,28 @@ code {
         border: 2px solid Highlight;
     }
 }
+
+/* ---------- FYP Upgrade: Articles, Section Badges, Confirmation Cards, Toasts ---------- */
+.article-filters { margin-bottom: 1.5rem; flex-wrap: wrap; gap: .5rem; }
+.article-card-title { margin-top: .75rem; font-size: 1.15rem; line-height: 1.35; }
+.article-card-cta { margin-top: 1rem; }
+.article-wrap { max-width: 820px; }
+.breadcrumb-nav { margin-bottom: 1rem; font-size: .9rem; color: var(--muted); }
+.article-meta { margin-bottom: .75rem; }
+.article-body { line-height: 1.75; }
+.article-body h2 { margin-top: 1.5rem; margin-bottom: .5rem; font-size: 1.25rem; }
+.article-body ul, .article-body ol { padding-left: 1.35rem; margin: .75rem 0; }
+.article-body li { margin-bottom: .4rem; }
+.article-disclaimer { font-size: .88rem; margin-top: 1rem; }
+.article-related { margin-top: 2rem; }
+.article-related-title { margin-top: .5rem; font-size: 1rem; line-height: 1.35; }
+.badge-section { background: rgba(37, 99, 235, .15); color: var(--accent); border: 1px solid rgba(37, 99, 235, .3); }
+.badge-personal { background: rgba(16, 185, 129, .15); color: #10b981; border: 1px solid rgba(16, 185, 129, .3); }
+.confirm-card { border: 1px solid var(--accent); background: rgba(37, 99, 235, .06); border-radius: var(--radius); padding: 1rem 1.25rem; margin: 1rem 0; }
+.toast-container { position: fixed; bottom: 1.25rem; right: 1.25rem; z-index: 9999; display: flex; flex-direction: column; gap: .5rem; max-width: 360px; }
+.toast-item { background: var(--card); color: var(--text); border: 1px solid var(--border); border-left: 4px solid var(--accent); padding: .75rem 1rem; border-radius: var(--radius); box-shadow: 0 10px 25px rgba(0,0,0,.18); font-size: .92rem; }
+.toast-item.toast-ok { border-left-color: #10b981; }
+.toast-item.toast-err { border-left-color: #ef4444; }
 
 /* ---------- FYP Upgrade: Articles, Section Badges, Confirmation Cards, Toasts ---------- */
 .article-filters { margin-bottom: 1.5rem; flex-wrap: wrap; gap: .5rem; }

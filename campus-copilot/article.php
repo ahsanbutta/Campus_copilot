@@ -4,7 +4,6 @@
 // Routed at /articles/<slug>
 // ============================================================
 require_once __DIR__ . '/config.php';
-require_once __DIR__ . '/includes/migrations.php';
 
 $slug = trim((string) ($_GET['slug'] ?? ''));
 $article = null;
@@ -12,7 +11,6 @@ $related = [];
 
 try {
     $pdo = db();
-    run_portal_migrations($pdo);
     if ($slug !== '') {
         $st = $pdo->prepare("SELECT * FROM articles WHERE slug = ? AND is_published = 1 LIMIT 1");
         $st->execute([$slug]);

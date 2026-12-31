@@ -12,7 +12,11 @@ if ($u = current_user()) {
 }
 
 $msgError = '';
-$email = '';
+$msgOk = '';
+$email = trim((string) ($_GET['email'] ?? ''));
+if (isset($_GET['registered']) && $_GET['registered'] === '1') {
+    $msgOk = 'Account created successfully! Please sign in with your university email and password to open your Dashboard.';
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login'])) {
     require_csrf();
@@ -55,6 +59,7 @@ require_once __DIR__ . '/includes/header.php';
                 <h1>Student Sign In</h1>
                 <p>Sign in with your university email and password to access your portal workspace.</p>
             </div>
+            <?php if ($msgOk): ?><div class="alert ok"><?php echo h($msgOk); ?></div><?php endif; ?>
             <?php if ($msgError): ?><div class="alert error"><?php echo h($msgError); ?></div><?php endif; ?>
             <form method="post" class="form">
                 <?php echo csrf_field(); ?>
